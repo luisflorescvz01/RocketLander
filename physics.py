@@ -34,6 +34,7 @@ BODY_DAMPING = 1400.0        # N of push per m/s a body corner moves into the gr
 
 # --- Rules -----------------------------------------------------------------
 SAFE_SPEED = 5.0             # A foot touching down faster than this breaks its leg, m/s.
+EXPLOSION_SPEED = 8.0        # A crash at this speed or faster destroys the rocket, m/s.
 SAFE_ANGLE = math.radians(15)    # To count as landed, stay within this tilt of upright.
 SETTLE_SPEED = 0.6           # ...moving slower than this, m/s...
 SETTLE_SPIN = math.radians(15)   # ...spinning slower than this...
@@ -58,6 +59,7 @@ class Rocket:
         self.status = "flying"    # "flying", "landed", "off_pad" or "crashed".
         self.impact_speed = None  # Fastest a foot has hit the ground so far, m/s.
         self.crash_reason = None  # Why the flight counted as a crash, for the player.
+        self.crash_speed = None   # How fast the part that crashed hit the ground, m/s.
         self.foot_contacts = [False, False]   # Is each foot [left, right] on the ground?
         self.settle_time = 0.0    # How long it has been resting calmly on both feet, s.
         self.throttle = 0.0       # Engine setting, 0.0 (off) to 1.0 (full).
@@ -212,12 +214,15 @@ class Rocket:
                 speed = math.hypot(*self.point_velocity(foot))
                 self.impact_speed = max(self.impact_speed or 0.0, speed)
                 if speed > SAFE_SPEED:
-                    self._crash("a leg broke: it touched down too fast")
+                    self._crash("a leg broke: it touched down too fast", speed)
                     return
             self.foot_contacts[i] = touching
 
-        if any(y <= 0 for _, y in self.corners()):
-            self._crash("the body hit the ground")
+        hit = [corner for corner in self.corners() if corner[1] <= 0]
+        if hit:
+            # The fastest-moving corner that touched sets how hard the hull hit.
+            speed = max(math.hypot(*self.point_velocity(corner)) for corner in hit)
+            self._crash("the body hit the ground", speed)
             return
 
         # Landed = resting calmly on both feet for SETTLE_TIME in a row.
@@ -230,8 +235,13 @@ class Rocket:
             # Only a calm landing gets asked "was it on the pad?".
             self.status = "off_pad" if abs(self.pad_offset()) > PAD_WIDTH / 2 else "landed"
 
-    def _crash(self, reason):
+    def _crash(self, reason, speed):
         """End the flight as a crash. The physics keeps running: the wreck tumbles and settles."""
         self.status = "crashed"
         self.crash_reason = reason
+        self.crash_speed = speed
         self.throttle = 0.0
+
+    def exploded(self):
+        """True if the rocket crashed hard enough to be destroyed."""
+        return self.status == "crashed" and self.crash_speed >= EXPLOSION_SPEED

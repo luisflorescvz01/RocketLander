@@ -6,7 +6,7 @@ import pytest
 
 from physics import (
     DT, GRAVITY, DRY_MASS, START_FUEL, MAX_THRUST, MAX_FUEL_FLOW,
-    MAX_GIMBAL, GIMBAL_RATE, LEG_STIFFNESS, SETTLE_TIME, Rocket,
+    MAX_GIMBAL, GIMBAL_RATE, LEG_STIFFNESS, SETTLE_TIME, EXPLOSION_SPEED, Rocket,
 )
 
 
@@ -272,6 +272,41 @@ def test_a_wreck_comes_to_rest_on_the_ground_without_sinking_through():
     assert math.hypot(rocket.vx, rocket.vy) < 0.1
     assert abs(rocket.spin) < 0.1
     assert deepest > -0.3                       # The hull's springs sink a little, never through.
+
+
+# --- How hard a crash was -------------------------------------------------------
+
+def test_crash_speed_is_how_fast_the_leg_hit():
+    rocket = fly(placed_rocket(3.0), 0.0, 0.0, seconds=10)
+    # Exact physics for a 3 m drop: sqrt(2gh), about 7.7 m/s.
+    assert rocket.crash_speed == pytest.approx(math.sqrt(2 * GRAVITY * 3.0), abs=0.1)
+
+
+def test_a_broken_leg_below_the_explosion_speed_does_not_explode():
+    rocket = fly(placed_rocket(3.0), 0.0, 0.0, seconds=10)    # About 7.7 m/s.
+    assert rocket.status == "crashed"
+    assert not rocket.exploded()
+
+
+def test_a_hard_hit_explodes():
+    rocket = fly(placed_rocket(4.0), 0.0, 0.0, seconds=10)    # About 8.9 m/s.
+    assert rocket.crash_speed >= EXPLOSION_SPEED
+    assert rocket.exploded()
+
+
+def test_a_tipping_rocket_slams_its_nose_down_hard_enough_to_explode():
+    # Falling over, the nose swings around the foot and hits much faster than
+    # the rocket's center is moving, like a real booster tipping over.
+    rocket = fly(placed_rocket(0.3, angle_degrees=40), 0.0, 0.0, seconds=10)
+    assert "body" in rocket.crash_reason
+    assert rocket.exploded()
+
+
+def test_only_crashed_rockets_can_have_exploded():
+    flying = still_rocket()
+    landed = fly(placed_rocket(0.3), 0.0, 0.0, seconds=10)
+    assert not flying.exploded()
+    assert landed.status == "landed" and not landed.exploded()
 
 
 # --- Determinism --------------------------------------------------------------
