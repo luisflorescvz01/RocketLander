@@ -29,7 +29,10 @@ thrust, fuel, the nozzle, steering, and that the same inputs always give the sam
 
 ## Progress
 
-- [x] Phase 0: project setup (folder, virtual environment, pygame, git)
-- [ ] Phase 1: the game
-- [ ] Phase 2: the RL environment
-- [ ] Phase 3: learning
+## Progress
+
+- [x] Phase 0: project setup (folder, virtual environment, pygame, git).
+- [ ] Phase 1: the game. Done so far: flight and fuel, gimbal steering, landing pad,
+      camera and grid, physics split from drawing, tests, landing legs with suspension.
+- [ ] Phase 2: the RL environment.
+- [ ] Phase 3: learning.
