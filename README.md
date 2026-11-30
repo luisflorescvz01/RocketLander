@@ -20,8 +20,9 @@ W / S raise and lower the throttle, A / D swivel the engine nozzle, R restarts, 
 
 Bring the booster down onto the striped pad and settle on both legs. The legs start
 folded and swing open by themselves below 20 m, taking 1.5 s, so come down slowly enough
-for them to finish. A foot touching down faster than 5 m/s breaks its leg, and a crash at
-8 m/s or more explodes.
+for them to finish. A foot touching down faster than 5 m/s breaks its leg, which then
+holds nothing up. The body holds the fuel, so it explodes if it hits the ground at 8 m/s
+or more, whether straight down or by toppling over after a leg gives out.
 
 ## Run the tests
 
@@ -30,8 +31,8 @@ for them to finish. A foot touching down faster than 5 m/s breaks its leg, and a
 ```
 
 The tests in `test_physics.py` check the physics in `physics.py`: gravity, thrust,
-fuel, the nozzle, steering, the landing legs and how they open, crashes, and that the
-same inputs always give the same flight.
+fuel, the nozzle, steering, the landing legs (opening, holding the weight, giving out),
+crashes and explosions, and that the same inputs always give the same flight.
 
 ## Files
 
@@ -48,6 +49,7 @@ same inputs always give the same flight.
 - [x] Phase 0: project setup (folder, virtual environment, pygame, git).
 - [x] Phase 1: the game: flight and fuel, gimbal steering, landing pad, camera and grid,
       physics split from drawing, tests, landing legs with suspension, crashes and
-      explosions, the booster's look, and legs that open before landing.
+      explosions, the booster's look, and legs that open before landing and give out
+      in a crash.
 - [ ] Phase 2: the RL environment.
 - [ ] Phase 3: learning.
