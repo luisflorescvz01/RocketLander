@@ -256,15 +256,14 @@ class Rocket:
         broke_at = None
         for i, foot in enumerate(self.feet()):
             if self.legs_broken[i]:
-                self.foot_contacts[i] = False             # A broken leg stands on nothing.
-                continue
+                continue                  # A broken leg stands on nothing: see below.
             touching = foot[1] <= 0
             if touching and not self.foot_contacts[i]:    # This foot just touched down.
                 speed = math.hypot(*self.point_velocity(foot))
                 self.impact_speed = max(self.impact_speed or 0.0, speed)
                 if speed > SAFE_SPEED:
-                    self.legs_broken[i] = True            # Its damper gives out.
-                    touching = False
+                    self.legs_broken[i] = True            # Its damper gives out...
+                    touching = False                      # ...and from now on it touches nothing.
                     broke_at = max(broke_at or 0.0, speed)
             self.foot_contacts[i] = touching
         return broke_at

@@ -244,6 +244,9 @@ def crash_then_watch(rocket, seconds):
     for _ in range(round(seconds / DT)):
         rocket.step(1.0, 1.0)                   # Full controls: a wreck must ignore them.
         deepest = min(deepest, min(y for _, y in rocket.corners()))
+        # Checked every frame, not just at the end: a broken leg never touches the ground.
+        for broken, touching in zip(rocket.legs_broken, rocket.foot_contacts):
+            assert not (broken and touching)
     return deepest
 
 
@@ -303,7 +306,8 @@ def test_legs_giving_out_on_a_short_drop_leave_a_wreck_that_does_not_explode():
 def test_a_hard_hit_breaks_the_legs_and_then_the_body_explodes():
     rocket = fly(placed_rocket(4.0), 0.0, 0.0, seconds=10)    # About 8.9 m/s.
     assert "leg" in rocket.crash_reason
-    assert not rocket.exploded()          # The legs gave out, but the fuel is still intact...
+    assert rocket.crash_speed >= EXPLOSION_SPEED   # The legs hit hard enough to explode...
+    assert not rocket.exploded()          # ...but legs hold no fuel, so nothing blows up yet...
     crash_then_watch(rocket, seconds=1)
     assert rocket.body_impact_speed >= EXPLOSION_SPEED
     assert rocket.exploded()              # ...until the body smashes down a moment later.
@@ -450,6 +454,49 @@ def test_a_wrecks_legs_stay_as_they_were_when_it_crashed():
     deploy = rocket.leg_deploy
     crash_then_watch(rocket, seconds=2)
     assert rocket.leg_deploy == deploy
+
+
+# --- Legs that give out ----------------------------------------------------------
+
+def one_leg_breaks_first():
+    """Tilted right and sliding right: the right foot hits first, and too fast."""
+    return placed_rocket(1.0, vx=3.0, angle_degrees=10)
+
+
+def test_a_landing_never_breaks_a_leg_or_touches_the_body():
+    rocket = fly(placed_rocket(0.3), 0.0, 0.0, seconds=10)
+    assert rocket.status == "landed"
+    assert rocket.legs_broken == [False, False]
+    assert rocket.body_impact_speed is None
+
+
+def test_only_the_leg_that_hits_too_fast_gives_out():
+    rocket = fly(one_leg_breaks_first(), 0.0, 0.0, seconds=10)
+    assert "leg" in rocket.crash_reason
+    assert rocket.legs_broken == [False, True]     # The right one only.
+
+
+def test_the_wreck_falling_onto_its_other_leg_breaks_that_one_too():
+    rocket = fly(one_leg_breaks_first(), 0.0, 0.0, seconds=10)
+    crash_then_watch(rocket, seconds=4)
+    assert rocket.legs_broken == [True, True]
+
+
+def test_after_a_leg_gives_out_the_rocket_topples_and_the_body_explodes():
+    rocket = fly(one_leg_breaks_first(), 0.0, 0.0, seconds=10)
+    assert not rocket.exploded()
+    crash_then_watch(rocket, seconds=4)
+    assert abs(rocket.tilt()) > math.radians(60)   # Lying on its side...
+    assert rocket.exploded()                       # ...after the body slammed down.
+
+
+def test_broken_legs_hold_nothing_up_so_the_body_sits_on_the_ground():
+    rocket = fly(placed_rocket(1.6), 0.0, 0.0, seconds=10)     # Both legs give out.
+    assert rocket.legs_broken == [True, True]
+    crash_then_watch(rocket, seconds=3)
+    assert rocket.foot_contacts == [False, False]  # A broken leg touches nothing...
+    lowest_corner = min(y for _, y in rocket.corners())
+    assert -0.2 < lowest_corner <= 0.0             # ...so the hull rests on the ground itself.
 
 
 # --- Determinism --------------------------------------------------------------
