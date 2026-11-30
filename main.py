@@ -6,7 +6,11 @@ import pygame
 
 from art import draw_rocket
 from effects import Explosion
-from hud import PANELS_BOTTOM, draw_controls, draw_hud, draw_result, load_fonts
+from hud import (
+    FLIGHT_CONTROLS, MENU_CONTROLS, PANELS_BOTTOM, draw_controls, draw_hud, draw_paused,
+    draw_result, load_fonts,
+)
+from menu import MENU_WIDTH, Menu
 from physics import DT, ROCKET_HEIGHT, PAD_X, PAD_WIDTH, Rocket
 
 # --- Settings -------------------------------------------------------------
@@ -29,27 +33,34 @@ class Camera:
     """Decides which part of the world is on screen, and at what zoom."""
 
     def __init__(self):
-        self.center_x = 0.0               # World x shown in the middle of the window, m.
+        self.center_x = 0.0               # World x shown in the middle of the view, m.
         self.scale = CLOSEST_ZOOM         # Pixels per meter.
+        self.view_left = 0                # Pixels on the left kept free (behind the menu).
 
-    def follow(self, rocket):
+    def follow(self, rocket, view_left=0):
         """Frame the pad and the rocket (with a margin), as close as CLOSEST_ZOOM allows.
 
         High up, fitting the height keeps the view zoomed out. As the rocket comes down
         that limit relaxes, so the camera zooms in smoothly for the landing.
+        view_left: pixels on the left to keep clear, so the menu doesn't hide the rocket.
         """
+        self.view_left = view_left
         margin = ROCKET_HEIGHT
         left = min(PAD_X - PAD_WIDTH / 2, rocket.x - margin)
         right = max(PAD_X + PAD_WIDTH / 2, rocket.x + margin)
         top = rocket.y + margin                    # Highest point that must be visible, m.
-        fit_width = WIDTH * 0.9 / (right - left)   # Zoom that fits the width, keeping 5% each side.
+        fit_width = (WIDTH - view_left) * 0.9 / (right - left)   # Fit the width, 5% each side.
         fit_height = (GROUND_Y - 20) / top         # Zoom that fits the height, 20 px from the top.
         self.scale = min(CLOSEST_ZOOM, fit_width, fit_height)
         self.center_x = (left + right) / 2
 
+    def view_center(self):
+        """The pixel column in the middle of the view (the part not kept free)."""
+        return self.view_left + (WIDTH - self.view_left) / 2
+
     def to_screen_x(self, x_m):
         """Convert a sideways position in meters to a pixel column."""
-        return WIDTH / 2 + (x_m - self.center_x) * self.scale
+        return self.view_center() + (x_m - self.center_x) * self.scale
 
     def to_screen_y(self, height_m):
         """Convert a height in meters (up = +) to a pixel row (down = +)."""
@@ -61,7 +72,7 @@ class Camera:
 
     def to_world_x(self, x_px):
         """The opposite of to_screen_x: which world x (m) is at this pixel column."""
-        return self.center_x + (x_px - WIDTH / 2) / self.scale
+        return self.center_x + (x_px - self.view_center()) / self.scale
 
 
 def grid_spacing(scale, min_pixels=50):
@@ -74,8 +85,12 @@ def grid_spacing(scale, min_pixels=50):
         spacing = spacing * 10
 
 
-def draw_grid(screen, camera, font):
-    """Light lines at round distances, placed in world meters so they move with the camera."""
+def draw_grid(screen, camera, font, labels_below=0):
+    """Light lines at round distances, placed in world meters so they move with the camera.
+
+    Height labels are only drawn below the pixel row labels_below, so they don't show
+    through a panel in the top-right corner.
+    """
     spacing = grid_spacing(camera.scale)
     # Vertical lines: every multiple of spacing between the window's left and right edges.
     first = math.floor(camera.to_world_x(0) / spacing)
@@ -88,10 +103,15 @@ def draw_grid(screen, camera, font):
     while camera.to_screen_y(height) > 0:
         y = camera.to_screen_y(height)
         pygame.draw.line(screen, GRID_COLOR, (0, y), (WIDTH, y))
-        if y > PANELS_BOTTOM:                 # Labels higher up would hide behind the panels.
+        if y > labels_below:
             label = font.render(f"{height} m", True, GRID_LABEL_COLOR)
             screen.blit(label, label.get_rect(bottomright=(WIDTH - 6, y - 2)))
         height = height + spacing
+
+
+def new_flight(settings):
+    """Everything a fresh flight starts with: (rocket, throttle, explosion)."""
+    return Rocket(settings), 0.0, None
 
 
 def main():
@@ -102,10 +122,14 @@ def main():
     hud_fonts = load_fonts()                          # For the panels, result and controls.
     small_font = pygame.font.SysFont("consolas", 13)  # For grid labels.
 
-    rocket = Rocket()    # All of the rocket's state in one object.
+    menu = Menu()        # The start settings, and the panel to change them.
     camera = Camera()    # Turns world meters into screen pixels, frame by frame.
-    throttle = 0.0       # The keyboard's throttle setting, nudged by W / S.
-    explosion = None     # Created the moment the rocket explodes.
+    # The rocket (all of its state), the keyboard's throttle setting (nudged by W / S), and
+    # the explosion (created the moment the rocket explodes).
+    rocket, throttle, explosion = new_flight(menu.settings)
+    # The game state: what the keys do, whether physics runs, and what gets drawn.
+    # "menu" -> (Start) -> "flying" <-> (Space) <-> "paused";  M goes back to "menu".
+    state = "menu"
 
     running = True
     while running:
@@ -115,39 +139,58 @@ def main():
                 running = False
             elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
                 running = False
-            elif event.type == pygame.KEYDOWN and event.key == pygame.K_r:
-                rocket = Rocket()                     # Restart = a brand-new rocket...
-                throttle = 0.0                        # ...with the engine set to off...
-                explosion = None                      # ...and no explosion.
-            # Z and X jump the throttle straight to full or off: one press, not a held key.
-            elif event.type == pygame.KEYDOWN and event.key == pygame.K_z:
-                throttle = 1.0
-            elif event.type == pygame.KEYDOWN and event.key == pygame.K_x:
-                throttle = 0.0
+            elif state == "menu":
+                start_key = event.type == pygame.KEYDOWN and event.key in (pygame.K_SPACE,
+                                                                           pygame.K_RETURN)
+                clicked = (event.type == pygame.MOUSEBUTTONDOWN and event.button == 1
+                           and menu.clicked_start(event.pos))
+                if start_key or clicked:
+                    rocket, throttle, explosion = new_flight(menu.settings)
+                    state = "flying"
+            elif event.type == pygame.KEYDOWN:        # Flying or paused.
+                if event.key == pygame.K_SPACE:
+                    state = "paused" if state == "flying" else "flying"
+                elif event.key == pygame.K_m:
+                    state = "menu"
+                elif event.key == pygame.K_r:         # Restart with the same settings.
+                    rocket, throttle, explosion = new_flight(menu.settings)
+                    state = "flying"
+                # Z and X jump the throttle straight to full or off: one press, not held.
+                elif event.key == pygame.K_z and state == "flying":
+                    throttle = 1.0
+                elif event.key == pygame.K_x and state == "flying":
+                    throttle = 0.0
 
-        # Held keys. Events say "W was pressed"; get_pressed() says "W is down now".
-        keys = pygame.key.get_pressed()
-        if keys[pygame.K_w]:
-            throttle = throttle + THROTTLE_RATE * DT
-        if keys[pygame.K_s]:
-            throttle = throttle - THROTTLE_RATE * DT
-        throttle = min(1.0, max(0.0, throttle))       # Keep it between 0 and 1.
-        # A/D aim the nozzle: -1 = full left, +1 = full right, 0 (neither key) = center.
-        gimbal_command = keys[pygame.K_d] - keys[pygame.K_a]
+        if state == "flying":
+            # Held keys. Events say "W was pressed"; get_pressed() says "W is down now".
+            keys = pygame.key.get_pressed()
+            if keys[pygame.K_w]:
+                throttle = throttle + THROTTLE_RATE * DT
+            if keys[pygame.K_s]:
+                throttle = throttle - THROTTLE_RATE * DT
+            throttle = min(1.0, max(0.0, throttle))       # Keep it between 0 and 1.
+            # A/D aim the nozzle: -1 = full left, +1 = full right, 0 (neither key) = center.
+            gimbal_command = keys[pygame.K_d] - keys[pygame.K_a]
 
-        # 2. Update the game state: one physics step, all done in physics.py.
-        rocket.step(throttle, gimbal_command)
+            # 2. Update the game state: one physics step, all done in physics.py.
+            rocket.step(throttle, gimbal_command)
 
-        # The explosion only reads the rocket's state; the physics never knows it exists.
-        if explosion is None and rocket.exploded():
-            explosion = Explosion(rocket.x, rocket.y)
-        if explosion is not None:
-            explosion.update(DT, (rocket.x, rocket.y))   # The wreck keeps smoking where it lies.
+            # The explosion only reads the rocket's state; the physics never knows it exists.
+            if explosion is None and rocket.exploded():
+                explosion = Explosion(rocket.x, rocket.y)
+            if explosion is not None:
+                explosion.update(DT, (rocket.x, rocket.y))   # The wreck keeps smoking.
+        elif state == "menu":
+            # No physics in the menu: just show where a flight with these settings starts.
+            rocket, throttle, explosion = new_flight(menu.settings)
+        # While paused nothing moves: no physics, no explosion. Only drawing goes on.
 
         # 3. Draw: paint everything again, back to front.
-        camera.follow(rocket)                         # Choose this frame's view first.
+        # Choose this frame's view first. In the menu, keep the rocket clear of the panel.
+        camera.follow(rocket, MENU_WIDTH if state == "menu" else 0)
         screen.fill(SKY_COLOR)
-        draw_grid(screen, camera, small_font)         # Behind everything else.
+        # Behind everything else. During a flight, keep the labels clear of the HUD panels.
+        draw_grid(screen, camera, small_font, 0 if state == "menu" else PANELS_BOTTOM)
         pygame.draw.rect(screen, GROUND_COLOR, (0, GROUND_Y, WIDTH, HEIGHT - GROUND_Y))
 
         # The pad: a dark slab on the ground with yellow stripes, one per 2 m.
@@ -165,10 +208,17 @@ def main():
         if explosion is not None:
             explosion.draw(screen, camera, SKY_COLOR)
 
-        # The information on top of everything: panels, controls, and the result once it's over.
-        draw_hud(screen, hud_fonts, rocket)
-        draw_controls(screen, hud_fonts)
-        draw_result(screen, hud_fonts, rocket)
+        # The information on top of everything, depending on the state.
+        if state == "menu":
+            menu.draw(screen, hud_fonts, GROUND_Y - 12)
+            draw_controls(screen, hud_fonts, MENU_CONTROLS)
+        else:
+            draw_hud(screen, hud_fonts, rocket)
+            draw_controls(screen, hud_fonts, FLIGHT_CONTROLS)
+            if state == "paused":
+                draw_paused(screen, hud_fonts)
+            else:
+                draw_result(screen, hud_fonts, rocket)
 
         pygame.display.flip()                         # Show the finished frame.
 
