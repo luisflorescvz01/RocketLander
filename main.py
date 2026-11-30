@@ -6,7 +6,7 @@ import pygame
 
 from art import draw_rocket
 from effects import Explosion
-from hud import draw_readout, draw_result
+from hud import PANELS_BOTTOM, draw_hud, draw_result, load_fonts
 from physics import DT, ROCKET_HEIGHT, PAD_X, PAD_WIDTH, Rocket
 
 # --- Settings -------------------------------------------------------------
@@ -88,8 +88,9 @@ def draw_grid(screen, camera, font):
     while camera.to_screen_y(height) > 0:
         y = camera.to_screen_y(height)
         pygame.draw.line(screen, GRID_COLOR, (0, y), (WIDTH, y))
-        label = font.render(f"{height} m", True, GRID_LABEL_COLOR)
-        screen.blit(label, label.get_rect(bottomright=(WIDTH - 6, y - 2)))
+        if y > PANELS_BOTTOM:                 # Labels higher up would hide behind the panels.
+            label = font.render(f"{height} m", True, GRID_LABEL_COLOR)
+            screen.blit(label, label.get_rect(bottomright=(WIDTH - 6, y - 2)))
         height = height + spacing
 
 
@@ -98,7 +99,8 @@ def main():
     screen = pygame.display.set_mode((WIDTH, HEIGHT))  # Open the window.
     pygame.display.set_caption("RocketLander")
     clock = pygame.time.Clock()                       # Keeps the loop at a steady speed.
-    font = pygame.font.SysFont("consolas", 18)        # For the on-screen numbers.
+    font = pygame.font.SysFont("consolas", 18)        # For the result's hint lines.
+    hud_fonts = load_fonts()                          # For the panels of flight data.
     big_font = pygame.font.SysFont("consolas", 48, bold=True)  # For LANDED / CRASHED.
     small_font = pygame.font.SysFont("consolas", 13)           # For grid labels.
 
@@ -165,8 +167,8 @@ def main():
         if explosion is not None:
             explosion.draw(screen, camera, SKY_COLOR)
 
-        # The information on top of everything: readout, then the result once it's over.
-        draw_readout(screen, font, rocket)
+        # The information on top of everything: the panels, then the result once it's over.
+        draw_hud(screen, hud_fonts, rocket)
         draw_result(screen, big_font, font, rocket)
 
         pygame.display.flip()                         # Show the finished frame.
