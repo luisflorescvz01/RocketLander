@@ -26,7 +26,7 @@ CRASHED_COLOR = (180, 50, 40)
 PAD_COLOR = (40, 50, 55)
 PAD_STRIPE_COLOR = (240, 180, 50)
 
-PIXELS_PER_METER = 10        # Closest camera zoom: 1 m is drawn as 10 pixels.
+CLOSEST_ZOOM = 20            # The camera never zooms in further than 25 pixels per meter.
 THROTTLE_RATE = 0.5          # How fast W/S move the throttle, per second.
 
 
@@ -35,17 +35,21 @@ class Camera:
 
     def __init__(self):
         self.center_x = 0.0               # World x shown in the middle of the window, m.
-        self.scale = PIXELS_PER_METER     # Pixels per meter.
+        self.scale = CLOSEST_ZOOM         # Pixels per meter.
 
     def follow(self, rocket):
-        """Frame the pad and the rocket (with a margin), zooming out only when needed."""
+        """Frame the pad and the rocket (with a margin), as close as CLOSEST_ZOOM allows.
+
+        High up, fitting the height keeps the view zoomed out. As the rocket comes down
+        that limit relaxes, so the camera zooms in smoothly for the landing.
+        """
         margin = ROCKET_HEIGHT
         left = min(PAD_X - PAD_WIDTH / 2, rocket.x - margin)
         right = max(PAD_X + PAD_WIDTH / 2, rocket.x + margin)
         top = rocket.y + margin                    # Highest point that must be visible, m.
         fit_width = WIDTH * 0.9 / (right - left)   # Zoom that fits the width, keeping 5% each side.
         fit_height = (GROUND_Y - 20) / top         # Zoom that fits the height, 20 px from the top.
-        self.scale = min(PIXELS_PER_METER, fit_width, fit_height)
+        self.scale = min(CLOSEST_ZOOM, fit_width, fit_height)
         self.center_x = (left + right) / 2
 
     def to_screen_x(self, x_m):
