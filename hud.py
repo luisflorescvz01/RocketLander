@@ -8,7 +8,7 @@ import math
 import pygame
 
 from physics import (
-    GRAVITY, DRY_MASS, START_FUEL, MAX_THRUST, MAX_GIMBAL, PAD_WIDTH,
+    DRY_MASS, START_FUEL, MAX_THRUST, MAX_GIMBAL, PAD_WIDTH,
     SAFE_SPEED, SAFE_ANGLE, SETTLE_SPIN,
 )
 
@@ -121,7 +121,7 @@ def _draw_engine_panel(screen, fonts, rocket, x, y):
     height = 2 * PADDING + 2 * HEADER_HEIGHT + rows * ROW_HEIGHT
     _panel(screen, x, y, height)
     y = y + PADDING
-    weight = (DRY_MASS + rocket.fuel) * GRAVITY
+    weight = (DRY_MASS + rocket.fuel) * rocket.gravity
     y = _header(screen, fonts, x, y, "ENGINE", f"max TWR {MAX_THRUST / weight:.2f}")
 
     _bar(screen, x, y, rocket.throttle, THROTTLE_COLOR)

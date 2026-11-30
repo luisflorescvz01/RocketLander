@@ -1,14 +1,15 @@
 """RocketLander physics: the rocket and its world, with no pygame and no window."""
 
 import math
+from dataclasses import dataclass
 
 # --- Physics (all in meters, seconds, and "up is positive") ---------------
 DT = 1 / 60                  # Time step: seconds simulated per step (one frame at 60 FPS).
 SUBSTEPS = 4                 # Each step is split into this many smaller physics steps.
-GRAVITY = 9.81               # Downward acceleration, m/s².
-START_HEIGHT = 40.0          # Rocket's starting height above ground, m.
-START_X = -15.0              # Starting sideways position, m (0 = screen center, + = right).
-START_VX = 2.0               # Starting sideways velocity, m/s (+ = moving right).
+GRAVITY = 9.81               # Earth's downward acceleration, m/s² (the default world).
+START_HEIGHT = 40.0          # Default starting height of the rocket's lowest point, m.
+START_X = -15.0              # Default starting sideways position, m (0 = the pad's center).
+START_VX = 2.0               # Default starting sideways velocity, m/s (+ = moving right).
 ROCKET_WIDTH = 1.2           # m
 ROCKET_HEIGHT = 10.0         # m
 LEG_SPAN = 2.2               # Fully open: how far each foot is out from the center line, m.
@@ -26,7 +27,7 @@ LEG_STOWED_ANGLE = math.pi                         # open is about 37°, stowed 
 
 # --- Engine ----------------------------------------------------------------
 DRY_MASS = 80.0              # Mass of the empty rocket, kg.
-START_FUEL = 30.0            # Fuel on board at the start, kg.
+START_FUEL = 30.0            # A full tank, and the default fuel at the start, kg.
 MAX_THRUST = 2200.0          # Engine force at 100% throttle, newtons.
 MAX_FUEL_FLOW = 1.375        # Fuel burned per second at 100% throttle, kg/s.
 MAX_GIMBAL = math.radians(12)    # Furthest the nozzle can swivel, each way.
@@ -55,16 +56,38 @@ PAD_X = 0.0                  # Center of the landing pad, m.
 PAD_WIDTH = 12.0             # The rocket's base must touch down within this width, m.
 
 
+@dataclass
+class StartSettings:
+    """How a flight starts, and the world it flies in. Every value has a default.
+
+    @dataclass writes __init__ for us: StartSettings(height=60, gravity=3.71) changes those
+    two values and keeps the defaults for the rest. It also lets two settings be compared
+    with ==, value by value.
+    """
+    height: float = START_HEIGHT     # Height of the rocket's lowest point above ground, m.
+    x: float = START_X               # Sideways position, m (0 = the pad's center).
+    vx: float = START_VX             # Sideways velocity, m/s (+ = moving right).
+    vy: float = 0.0                  # Vertical velocity, m/s (negative = already falling).
+    angle: float = 0.0               # Tilt in degrees (+ = nose leaning right).
+    fuel: float = START_FUEL         # Fuel on board, kg.
+    gravity: float = GRAVITY         # Downward acceleration, m/s² (Earth 9.81, Mars 3.71).
+
+
 class Rocket:
     """Everything we need to know about the rocket right now, in one place."""
 
-    def __init__(self):
+    def __init__(self, settings=None):
         # Runs when we write Rocket(): sets up a fresh rocket at the start.
-        self.x = START_X          # Sideways position of the rocket's center, m.
-        self.vx = START_VX        # Sideways velocity, m/s (+ = moving right).
-        self.y = START_HEIGHT + ROCKET_HEIGHT / 2   # Height of the rocket's CENTER, m.
-        self.vy = 0.0             # Vertical velocity, m/s (negative = falling).
-        self.angle = 0.0          # Tilt in radians. 0 = upright, + = nose leans right.
+        # Rocket() uses the default settings; Rocket(StartSettings(...)) uses yours.
+        if settings is None:
+            settings = StartSettings()
+        self.settings = settings  # Kept, so a restart can begin exactly the same way.
+        self.gravity = settings.gravity       # Downward acceleration, m/s².
+        self.x = settings.x       # Sideways position of the rocket's center, m.
+        self.vx = settings.vx     # Sideways velocity, m/s (+ = moving right).
+        self.y = 0.0              # Height of the rocket's CENTER, m: set below.
+        self.vy = settings.vy     # Vertical velocity, m/s (negative = falling).
+        self.angle = math.radians(settings.angle)   # Tilt in radians. 0 = upright, + = right.
         self.spin = 0.0           # How fast the angle changes, radians/s (+ = clockwise).
         self.gimbal = 0.0         # Nozzle swivel in radians (+ = nozzle swung right).
         self.time = 0.0           # Simulated seconds since the start.
@@ -79,7 +102,9 @@ class Rocket:
         self.settle_time = 0.0    # How long it has been resting calmly on both feet, s.
         self.leg_deploy = 0.0     # 0 = legs stowed against the body, 1 = fully open.
         self.throttle = 0.0       # Engine setting, 0.0 (off) to 1.0 (full).
-        self.fuel = START_FUEL    # kg left in the tank.
+        self.fuel = settings.fuel # kg left in the tank.
+        # Place the rocket so its lowest point (tilted or not) is at the starting height.
+        self.y = self.y + settings.height - self.clearance()
 
     def to_world(self, local_x, local_y):
         """Turn a point on the rocket (meters from its center, upright) into world coordinates.
@@ -187,7 +212,7 @@ class Rocket:
         # Thrust points along the body, turned by the nozzle's swivel.
         direction = self.angle - self.gimbal
         force_x = thrust * math.sin(direction)                # Sideways part.
-        force_y = thrust * math.cos(direction) - mass * GRAVITY   # Upward part, minus weight.
+        force_y = thrust * math.cos(direction) - mass * self.gravity   # Upward part, minus weight.
         # Off-center thrust twists the rocket.
         torque = thrust * math.sin(self.gimbal) * NOZZLE_ARM
 
