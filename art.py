@@ -29,16 +29,27 @@ BELL_LENGTH = 0.75
 BELL_TOP_HALF_WIDTH = 0.22
 BELL_EXIT_HALF_WIDTH = 0.4
 
-# Heights on the body, measured from its center like the physics (+4 m = top), m.
+# Heights on the body, measured from its center like the physics (+5 m = top), m.
 TOP = ROCKET_HEIGHT / 2
 BOTTOM = -ROCKET_HEIGHT / 2
-INTERSTAGE_BOTTOM = TOP - 1.1
-FIN_LOW, FIN_HIGH = TOP - 0.95, TOP - 0.3
-FIN_REACH = 0.55             # How far each grid fin sticks out from the side.
+INTERSTAGE_BOTTOM = TOP - 1.1              # The dark band at the very top...
+BAND_LOW, BAND_HIGH = TOP - 2.45, TOP - 2.2    # ...and a thin dark ring below it.
+FIN_LOW, FIN_HIGH = TOP - 0.8, TOP - 0.35  # Grid fins: small stubs on the interstage.
+FIN_REACH = 0.32                           # How far each grid fin sticks out from the side.
+ENGINE_SECTION_TOP = BOTTOM + 0.9          # The dark engine section at the bottom...
+ENGINE_SECTION_FLARE = 0.06                # ...sticks out this far past each side (drawing only).
 # The ragged top edges of the soot, left to right: (fraction across the body, from -1 at
 # the left side to +1 at the right; height in m). Fractions keep them fitting any width.
 SOOT_EDGE = [(-1.0, -3.5), (-0.6, -3.2), (-0.2, -3.6), (0.3, -3.3), (0.7, -3.7), (1.0, -3.4)]
 LIGHT_SOOT_EDGE = [(-1.0, -2.0), (-0.5, -1.7), (0.0, -2.1), (0.5, -1.8), (1.0, -2.2)]
+
+# The name painted down the side, read from bottom to top.
+MISSION_NAME = "RL-01"
+NAME_COLOR = (34, 37, 41)
+NAME_CENTER = 1.0            # Height of the name's middle on the body, m.
+NAME_SIZE = 0.75             # Font size in m, so the letters grow and shrink with the zoom.
+NAME_FONT_PIXELS = 64        # The name is drawn once this big, then scaled down each frame.
+_name_image = None           # That drawing, kept so it's made only once.
 
 
 def draw_rocket(screen, camera, rocket):
@@ -50,6 +61,10 @@ def draw_rocket(screen, camera, rocket):
     def shape(points, color):
         """Fill a polygon given in the rocket's own coordinates, so it tilts with the rocket."""
         pygame.draw.polygon(screen, color, [to_screen(x, y) for x, y in points])
+
+    def band(low, high, half_width, color):
+        """Fill the strip of the body between two heights: a rectangle, tilted with the rocket."""
+        shape([(-half_width, low), (-half_width, high), (half_width, high), (half_width, low)], color)
 
     def width(meters):
         """A line thickness in pixels that grows with the zoom, but never under 1."""
@@ -66,33 +81,57 @@ def draw_rocket(screen, camera, rocket):
         hull = BODY_COLOR
     w = ROCKET_WIDTH / 2
 
+    # Grid fins first, so the interstage covers their inner edge. Each is a dark stub with
+    # two light slats, like the lattice seen edge-on.
+    for side in (-1, 1):
+        inner, outer = side * w, side * (w + FIN_REACH)
+        shape([(inner, FIN_LOW), (outer, FIN_LOW), (outer, FIN_HIGH), (inner, FIN_HIGH)], DARK_COLOR)
+        for i in (1, 2):
+            x = inner + (outer - inner) * i / 3
+            pygame.draw.line(screen, hull, to_screen(x, FIN_LOW + 0.08), to_screen(x, FIN_HIGH - 0.08),
+                             width(0.05))
+
     # The hull, a shading strip down its right side so it looks round, and the soot.
-    shape([(-w, BOTTOM), (-w, TOP), (w, TOP), (w, BOTTOM)], hull)
+    band(BOTTOM, TOP, w, hull)
     shape([(0.45 * w, BOTTOM), (0.45 * w, TOP), (0.85 * w, TOP), (0.85 * w, BOTTOM)],
           blend(hull, (0, 0, 0), 0.1))
     light_soot = [(f * w, y) for f, y in LIGHT_SOOT_EDGE]     # Fractions -> meters.
     soot = [(f * w, y) for f, y in SOOT_EDGE]
     shape([(-w, BOTTOM)] + light_soot + [(w, BOTTOM)], blend(hull, LIGHT_SOOT_COLOR, 0.8))
     shape([(-w, BOTTOM)] + soot + [(w, BOTTOM)], blend(hull, SOOT_COLOR, 0.8))
-    shape([(-w, BOTTOM), (-w, BOTTOM + 0.25), (w, BOTTOM + 0.25), (w, BOTTOM)], DARK_COLOR)
 
-    # The interstage: a dark band at the top.
-    shape([(-w, INTERSTAGE_BOTTOM), (-w, TOP), (w, TOP), (w, INTERSTAGE_BOTTOM)], DARK_COLOR)
+    # Dark parts: interstage, the ring below it, and the slightly wider engine section.
+    band(INTERSTAGE_BOTTOM, TOP, w, DARK_COLOR)
+    band(BAND_LOW, BAND_HIGH, w, DARK_COLOR)
+    band(BOTTOM, ENGINE_SECTION_TOP, w + ENGINE_SECTION_FLARE, DARK_COLOR)
 
-    # Grid fins: a dark frame sticking out on each side, with a lattice inside.
-    for side in (-1, 1):
-        inner, outer = side * w, side * (w + FIN_REACH)
-        frame = [(inner, FIN_LOW), (outer, FIN_LOW), (outer, FIN_HIGH), (inner, FIN_HIGH)]
-        pygame.draw.polygon(screen, DARK_COLOR, [to_screen(x, y) for x, y in frame], width(0.07))
-        for i in (1, 2):                                   # Two lines across, two lines up.
-            x = inner + (outer - inner) * i / 3
-            y = FIN_LOW + (FIN_HIGH - FIN_LOW) * i / 3
-            pygame.draw.line(screen, DARK_COLOR, to_screen(x, FIN_LOW), to_screen(x, FIN_HIGH), width(0.04))
-            pygame.draw.line(screen, DARK_COLOR, to_screen(inner, y), to_screen(outer, y), width(0.04))
+    _draw_name(screen, camera, rocket)
 
-    # A thin outline gives the cartoon edge.
-    outline = [to_screen(x, y) for x, y in ((-w, BOTTOM), (-w, TOP), (w, TOP), (w, BOTTOM))]
+    # A thin outline gives the cartoon edge (the engine section has its own dark edge).
+    outline = [to_screen(x, y) for x, y in ((-w, ENGINE_SECTION_TOP), (-w, TOP),
+                                             (w, TOP), (w, ENGINE_SECTION_TOP))]
     pygame.draw.polygon(screen, OUTLINE_COLOR, outline, width(0.05))
+
+
+def _draw_name(screen, camera, rocket):
+    """MISSION_NAME down the side: text drawn flat, then turned to stand along the body."""
+    global _name_image
+    size = NAME_SIZE * camera.scale                # Font size for this zoom, pixels.
+    if size < 8:
+        return                                     # Too small to read when zoomed far out.
+    if _name_image is None:
+        # Keep the finished image, not the font: an image stays valid even if pygame is
+        # shut down and started again, but a font would crash the program.
+        font = pygame.font.SysFont("consolas", NAME_FONT_PIXELS, bold=True)
+        _name_image = font.render(MISSION_NAME, True, NAME_COLOR)
+    ratio = size / NAME_FONT_PIXELS
+    text = pygame.transform.smoothscale(
+        _name_image, (round(_name_image.get_width() * ratio), round(_name_image.get_height() * ratio)))
+    # pygame turns counterclockwise in degrees. +90 stands the text up, reading bottom to
+    # top; the rocket's angle is clockwise, so it is subtracted to lean the text with it.
+    text = pygame.transform.rotate(text, 90 - math.degrees(rocket.angle))
+    center = camera.to_screen(rocket.to_world(0, NAME_CENTER))
+    screen.blit(text, text.get_rect(center=center))
 
 
 def _draw_engine(screen, camera, rocket):

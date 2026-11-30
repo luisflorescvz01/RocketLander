@@ -26,7 +26,7 @@ CRASHED_COLOR = (180, 50, 40)
 PAD_COLOR = (40, 50, 55)
 PAD_STRIPE_COLOR = (240, 180, 50)
 
-CLOSEST_ZOOM = 20            # The camera never zooms in further than 25 pixels per meter.
+CLOSEST_ZOOM = 20            # The camera never zooms in further than 20 pixels per meter.
 THROTTLE_RATE = 0.5          # How fast W/S move the throttle, per second.
 
 
