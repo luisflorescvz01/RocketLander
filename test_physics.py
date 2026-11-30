@@ -11,10 +11,15 @@ from physics import (
 
 
 def still_rocket():
-    """A fresh rocket at the usual height, but centered with no sideways drift."""
+    """A fresh rocket at the usual height, centered with no sideways drift, legs already open.
+
+    Open legs keep the feet in one place, so these tests check the flight, suspension and
+    crashes on their own. The tests for opening the legs start from a plain Rocket().
+    """
     rocket = Rocket()
     rocket.x = 0.0
     rocket.vx = 0.0
+    rocket.leg_deploy = 1.0
     return rocket
 
 
@@ -208,7 +213,7 @@ def test_a_slightly_tilted_touchdown_rocks_onto_both_feet():
 
 
 def test_a_badly_tilted_touchdown_tips_over():
-    # Past about 23 degrees (atan(2.2 / 5.2)) the center of mass is beyond the lower foot.
+    # Past about 20 degrees (atan(2.2 / 6.2)) the center of mass is beyond the lower foot.
     rocket = fly(placed_rocket(0.3, angle_degrees=40), 0.0, 0.0, seconds=10)
     assert rocket.status == "crashed"
     assert "body" in rocket.crash_reason

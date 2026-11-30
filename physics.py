@@ -11,8 +11,18 @@ START_X = -15.0              # Starting sideways position, m (0 = screen center,
 START_VX = 2.0               # Starting sideways velocity, m/s (+ = moving right).
 ROCKET_WIDTH = 1.2           # m
 ROCKET_HEIGHT = 10.0         # m
-LEG_SPAN = 2.2               # How far each foot is out from the center line, m.
-LEG_DROP = 1.2               # How far the feet reach below the bottom of the body, m.
+LEG_SPAN = 2.2               # Fully open: how far each foot is out from the center line, m.
+LEG_DROP = 1.2               # Fully open: how far the feet reach below the body's bottom, m.
+LEG_HINGE_HEIGHT = 0.9       # Each leg swings on a hinge at the body's side, this far up, m.
+DEPLOY_HEIGHT = 20.0         # The legs start opening once the lowest point is this low, m.
+DEPLOY_TIME = 1.5            # How long the legs take to swing fully open, s.
+# Each leg is a straight strut from its hinge to its foot. Its length and open angle
+# follow from where the hinge and the open foot are, so the open legs match the above.
+LEG_OUT = LEG_SPAN - ROCKET_WIDTH / 2          # Open foot: this far out from the hinge...
+LEG_DOWN = LEG_HINGE_HEIGHT + LEG_DROP         # ...and this far below it, m.
+LEG_LENGTH = math.hypot(LEG_OUT, LEG_DOWN)     # About 2.6 m.
+LEG_OPEN_ANGLE = math.atan2(LEG_OUT, LEG_DOWN)     # Angles measured from straight down:
+LEG_STOWED_ANGLE = math.pi                         # open is about 37°, stowed is 180° (up).
 
 # --- Engine ----------------------------------------------------------------
 DRY_MASS = 80.0              # Mass of the empty rocket, kg.
@@ -62,6 +72,7 @@ class Rocket:
         self.crash_speed = None   # How fast the part that crashed hit the ground, m/s.
         self.foot_contacts = [False, False]   # Is each foot [left, right] on the ground?
         self.settle_time = 0.0    # How long it has been resting calmly on both feet, s.
+        self.leg_deploy = 0.0     # 0 = legs stowed against the body, 1 = fully open.
         self.throttle = 0.0       # Engine setting, 0.0 (off) to 1.0 (full).
         self.fuel = START_FUEL    # kg left in the tank.
 
@@ -83,10 +94,24 @@ class Rocket:
         """The middle of the rocket's bottom edge, where the engine is, in world coordinates."""
         return self.to_world(0, -ROCKET_HEIGHT / 2)
 
+    def leg_angle(self):
+        """How far each leg points away from straight down, radians (the same for both).
+
+        Stowed it points straight up (180°); opening, it swings out and down to about 37°.
+        """
+        return LEG_STOWED_ANGLE + (LEG_OPEN_ANGLE - LEG_STOWED_ANGLE) * self.leg_deploy
+
+    def hinges(self):
+        """Where the two legs [left, right] attach to the body, in world coordinates."""
+        hinge_y = -ROCKET_HEIGHT / 2 + LEG_HINGE_HEIGHT
+        return [self.to_world(-ROCKET_WIDTH / 2, hinge_y), self.to_world(ROCKET_WIDTH / 2, hinge_y)]
+
     def feet(self):
-        """The two feet in world coordinates: [left, right]."""
-        foot_y = -ROCKET_HEIGHT / 2 - LEG_DROP
-        return [self.to_world(-LEG_SPAN, foot_y), self.to_world(LEG_SPAN, foot_y)]
+        """The two feet in world coordinates: [left, right], wherever the legs have swung to."""
+        angle = self.leg_angle()
+        out = ROCKET_WIDTH / 2 + LEG_LENGTH * math.sin(angle)      # Sideways from the center.
+        foot_y = -ROCKET_HEIGHT / 2 + LEG_HINGE_HEIGHT - LEG_LENGTH * math.cos(angle)
+        return [self.to_world(-out, foot_y), self.to_world(out, foot_y)]
 
     def stance_center(self):
         """The point midway between the two feet, in world coordinates."""
@@ -143,6 +168,11 @@ class Rocket:
         if self.status in ("landed", "off_pad"):
             return                                    # A landed rocket rests where it is.
         # Still flying, or a crashed wreck that keeps tumbling, sliding and settling.
+
+        # Once low enough the legs swing open, and once started they never stop or fold back.
+        # (Only while flying: a wreck's legs stay where they were when it crashed.)
+        if self.status == "flying" and (self.leg_deploy > 0 or self.clearance() < DEPLOY_HEIGHT):
+            self.leg_deploy = min(1.0, self.leg_deploy + dt / DEPLOY_TIME)
 
         # The engine only pushes while there is fuel left.
         thrust = self.throttle * MAX_THRUST if self.fuel > 0 else 0.0
