@@ -185,7 +185,8 @@ def main():
             lines.append(f"legs      opening {rocket.leg_deploy:.0%}")
         else:
             lines.append("legs      open")
-        left, right = ("down" if touching else "up" for touching in rocket.foot_contacts)
+        left, right = ("broken" if broken else "down" if touching else "up"
+                       for touching, broken in zip(rocket.foot_contacts, rocket.legs_broken))
         lines.append(f"feet      {left} / {right}")
         if rocket.impact_speed is not None:
             lines.append(f"impact    {rocket.impact_speed:5.1f} m/s")

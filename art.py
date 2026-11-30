@@ -25,6 +25,7 @@ CONTACT_COLOR = (30, 150, 90)            # A foot pad that is on the ground.
 LEG_BRACE_HEIGHT = 2.4       # m
 HINGE_RADIUS = 0.22          # The round hinge joint drawn where each leg attaches, m.
 PAD_HALF_WIDTH = 0.4         # Half the width of a fully unfolded foot pad, m.
+BREAK_POINT = 0.55           # A broken leg snaps this far along it, from the hinge (0 to 1).
 
 # The engine bell hangs from the middle of the body's bottom edge (drawing only), m.
 BELL_LENGTH = 0.75
@@ -72,6 +73,13 @@ def draw_rocket(screen, camera, rocket):
         """A line thickness in pixels that grows with the zoom, but never under 1."""
         return max(1, round(meters * camera.scale))
 
+    # Nothing of the rocket is drawn below the ground: a wreck's bell or a corner pressed into
+    # it stays hidden. set_clip limits all drawing to a rectangle until it's reset. The few
+    # extra pixels let foot pads resting on the ground show their full thickness.
+    old_clip = screen.get_clip()
+    ground_row = round(camera.to_screen_y(0))
+    screen.set_clip(pygame.Rect(0, 0, screen.get_width(), ground_row + width(0.13)))
+
     _draw_engine(screen, camera, rocket)
 
     if rocket.exploded():
@@ -115,6 +123,7 @@ def draw_rocket(screen, camera, rocket):
 
     # Legs last: they are mounted on the outside of the hull, so stowed they lie over its edge.
     _draw_legs(screen, camera, rocket, width, hull)
+    screen.set_clip(old_clip)                    # Back to drawing anywhere.
 
 
 def _draw_name(screen, camera, rocket):
@@ -170,9 +179,13 @@ def _draw_legs(screen, camera, rocket, width, hull):
     across = (math.cos(rocket.angle), -math.sin(rocket.angle))   # The rocket's "right", world.
     # The pads fold away while stowed and unfold as the legs open: 0 m wide, then 0.8 m.
     pad_half = PAD_HALF_WIDTH * rocket.leg_deploy
-    for side, hinge, foot, touching in zip((-1, 1), rocket.hinges(), rocket.feet(),
-                                           rocket.foot_contacts):
+    for side, hinge, foot, touching, broken in zip((-1, 1), rocket.hinges(), rocket.feet(),
+                                                   rocket.foot_contacts, rocket.legs_broken):
         brace_top = rocket.to_world(side * ROCKET_WIDTH / 2, BOTTOM + LEG_BRACE_HEIGHT)
+        if broken:
+            _draw_broken_leg(screen, camera, side, hinge, brace_top, foot, strut)
+            _draw_hinge(screen, camera, hinge, hull)
+            continue
         # The foot pad: centered on the foot, square to the rocket.
         pad_left = (foot[0] - across[0] * pad_half, foot[1] - across[1] * pad_half)
         pad_right = (foot[0] + across[0] * pad_half, foot[1] + across[1] * pad_half)
@@ -190,7 +203,41 @@ def _draw_legs(screen, camera, rocket, width, hull):
             pad_color = CONTACT_COLOR if touching else LEG_COLOR
             pygame.draw.line(screen, pad_color, camera.to_screen(pad_left),
                              camera.to_screen(pad_right), strut)
-        # The hinge on top: a dark ring with a hull-colored center, like a bolt.
-        center = camera.to_screen(hinge)
-        pygame.draw.circle(screen, LEG_COLOR, center, max(2, HINGE_RADIUS * camera.scale))
-        pygame.draw.circle(screen, hull, center, max(1, HINGE_RADIUS * 0.4 * camera.scale))
+        _draw_hinge(screen, camera, hinge, hull)
+
+
+def _draw_hinge(screen, camera, hinge, hull):
+    """The hinge on top of a leg: a dark ring with a hull-colored center, like a bolt."""
+    center = camera.to_screen(hinge)
+    pygame.draw.circle(screen, LEG_COLOR, center, max(2, HINGE_RADIUS * camera.scale))
+    pygame.draw.circle(screen, hull, center, max(1, HINGE_RADIUS * 0.4 * camera.scale))
+
+
+def broken_leg_shape(side, hinge, foot):
+    """Where a snapped leg's pieces are, in world meters: (break point, loose end).
+
+    The top piece still hangs from the hinge, pointing where the leg did. The loose piece
+    swings from the break point and hangs straight down; if the ground is in the way, it
+    lies on the ground instead, pointing outward (to the leg's own side).
+    """
+    kink = (hinge[0] + (foot[0] - hinge[0]) * BREAK_POINT,
+            hinge[1] + (foot[1] - hinge[1]) * BREAK_POINT)
+    piece = math.dist(hinge, foot) * (1 - BREAK_POINT)        # The loose piece's length.
+    if kink[1] - piece >= 0:
+        return kink, (kink[0], kink[1] - piece)              # Hanging free.
+    drop = max(0.0, kink[1])                                 # Height of the break point.
+    out = math.sqrt(piece ** 2 - drop ** 2)                  # Pythagoras: the rest lies flat.
+    return kink, (kink[0] + side * out, 0.0)
+
+
+def _draw_broken_leg(screen, camera, side, hinge, brace_top, foot, strut):
+    """A leg that gave out: snapped in two, with its loose piece and pad on the ground."""
+    kink, end = broken_leg_shape(side, hinge, foot)
+    pygame.draw.line(screen, LEG_COLOR, camera.to_screen(brace_top), camera.to_screen(kink),
+                     max(1, strut // 2))
+    pygame.draw.line(screen, LEG_COLOR, camera.to_screen(hinge), camera.to_screen(kink), strut)
+    pygame.draw.line(screen, LEG_COLOR, camera.to_screen(kink), camera.to_screen(end), strut)
+    # The pad came off flat, and it's never green: a broken leg holds nothing up.
+    pad_half = PAD_HALF_WIDTH * 0.75
+    pygame.draw.line(screen, LEG_COLOR, camera.to_screen((end[0] - pad_half, end[1])),
+                     camera.to_screen((end[0] + pad_half, end[1])), strut)
