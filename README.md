@@ -18,19 +18,34 @@ python -m venv .venv
 
 W / S raise and lower the throttle, A / D swivel the engine nozzle, R restarts, Esc quits.
 
+Bring the booster down onto the striped pad and settle on both legs. A foot touching
+down faster than 5 m/s breaks its leg, and a crash at 8 m/s or more explodes.
+
 ## Run the tests
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-The tests in `test_physics.py` check the flight physics in `physics.py`: gravity,
-thrust, fuel, the nozzle, steering, and that the same inputs always give the same flight.
+The tests in `test_physics.py` check the physics in `physics.py`: gravity, thrust,
+fuel, the nozzle, steering, the landing legs, crashes, and that the same inputs always
+give the same flight.
+
+## Files
+
+| File | What it does |
+| --- | --- |
+| `physics.py` | The rocket and its world. No pygame, so it can also run without a window. |
+| `main.py` | The game window: keyboard, camera, grid, pad and on-screen readout. |
+| `art.py` | How the booster is drawn. |
+| `effects.py` | The explosion. Visual only, and it never affects the physics. |
+| `test_physics.py` | Automated checks for `physics.py`. |
 
 ## Progress
 
 - [x] Phase 0: project setup (folder, virtual environment, pygame, git).
-- [ ] Phase 1: the game. Done so far: flight and fuel, gimbal steering, landing pad,
-      camera and grid, physics split from drawing, tests, landing legs with suspension.
+- [x] Phase 1: the game: flight and fuel, gimbal steering, landing pad, camera and grid,
+      physics split from drawing, tests, landing legs with suspension, crashes and
+      explosions, and the booster's look.
 - [ ] Phase 2: the RL environment.
 - [ ] Phase 3: learning.
