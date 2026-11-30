@@ -26,8 +26,8 @@ LEG_BRACE_HEIGHT = 0.2       # The brace's top joint, m.
 
 # The engine bell hangs from the middle of the body's bottom edge (drawing only), m.
 BELL_LENGTH = 0.75
-BELL_TOP_HALF_WIDTH = 0.3
-BELL_EXIT_HALF_WIDTH = 0.5
+BELL_TOP_HALF_WIDTH = 0.22
+BELL_EXIT_HALF_WIDTH = 0.4
 
 # Heights on the body, measured from its center like the physics (+4 m = top), m.
 TOP = ROCKET_HEIGHT / 2
@@ -35,9 +35,10 @@ BOTTOM = -ROCKET_HEIGHT / 2
 INTERSTAGE_BOTTOM = TOP - 1.1
 FIN_LOW, FIN_HIGH = TOP - 0.95, TOP - 0.3
 FIN_REACH = 0.55             # How far each grid fin sticks out from the side.
-# The ragged top edges of the soot: (x across the body, height) points, left to right.
-SOOT_EDGE = [(-1.0, -2.5), (-0.6, -2.2), (-0.2, -2.6), (0.3, -2.3), (0.7, -2.7), (1.0, -2.4)]
-LIGHT_SOOT_EDGE = [(-1.0, -1.2), (-0.5, -0.9), (0.0, -1.3), (0.5, -1.0), (1.0, -1.4)]
+# The ragged top edges of the soot, left to right: (fraction across the body, from -1 at
+# the left side to +1 at the right; height in m). Fractions keep them fitting any width.
+SOOT_EDGE = [(-1.0, -3.5), (-0.6, -3.2), (-0.2, -3.6), (0.3, -3.3), (0.7, -3.7), (1.0, -3.4)]
+LIGHT_SOOT_EDGE = [(-1.0, -2.0), (-0.5, -1.7), (0.0, -2.1), (0.5, -1.8), (1.0, -2.2)]
 
 
 def draw_rocket(screen, camera, rocket):
@@ -67,9 +68,12 @@ def draw_rocket(screen, camera, rocket):
 
     # The hull, a shading strip down its right side so it looks round, and the soot.
     shape([(-w, BOTTOM), (-w, TOP), (w, TOP), (w, BOTTOM)], hull)
-    shape([(0.45, BOTTOM), (0.45, TOP), (0.85, TOP), (0.85, BOTTOM)], blend(hull, (0, 0, 0), 0.1))
-    shape([(-w, BOTTOM)] + LIGHT_SOOT_EDGE + [(w, BOTTOM)], blend(hull, LIGHT_SOOT_COLOR, 0.8))
-    shape([(-w, BOTTOM)] + SOOT_EDGE + [(w, BOTTOM)], blend(hull, SOOT_COLOR, 0.8))
+    shape([(0.45 * w, BOTTOM), (0.45 * w, TOP), (0.85 * w, TOP), (0.85 * w, BOTTOM)],
+          blend(hull, (0, 0, 0), 0.1))
+    light_soot = [(f * w, y) for f, y in LIGHT_SOOT_EDGE]     # Fractions -> meters.
+    soot = [(f * w, y) for f, y in SOOT_EDGE]
+    shape([(-w, BOTTOM)] + light_soot + [(w, BOTTOM)], blend(hull, LIGHT_SOOT_COLOR, 0.8))
+    shape([(-w, BOTTOM)] + soot + [(w, BOTTOM)], blend(hull, SOOT_COLOR, 0.8))
     shape([(-w, BOTTOM), (-w, BOTTOM + 0.25), (w, BOTTOM + 0.25), (w, BOTTOM)], DARK_COLOR)
 
     # The interstage: a dark band at the top.
