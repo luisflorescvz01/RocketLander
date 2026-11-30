@@ -16,7 +16,9 @@ python -m venv .venv
 .\.venv\Scripts\python.exe main.py
 ```
 
-W / S raise and lower the throttle, A / D swivel the engine nozzle, R restarts, Esc quits.
+W / S raise and lower the throttle, Z sets it to full and X cuts it, A / D swivel the engine
+nozzle, R restarts, Esc quits. The panels show the flight data, and turn amber or red when a
+value gets dangerous for landing.
 
 Bring the booster down onto the striped pad and settle on both legs. The legs start
 folded and swing open by themselves below 20 m, taking 1.5 s, so come down slowly enough
@@ -41,6 +43,7 @@ crashes and explosions, and that the same inputs always give the same flight.
 | `physics.py` | The rocket and its world. No pygame, so it can also run without a window. |
 | `main.py` | The game window: keyboard, camera, grid, pad and on-screen readout. |
 | `art.py` | How the booster is drawn. |
+| `hud.py` | The on-screen panels, the result and the controls line. |
 | `effects.py` | The explosion. Visual only, and it never affects the physics. |
 | `test_physics.py` | Automated checks for `physics.py`. |
 
@@ -49,7 +52,7 @@ crashes and explosions, and that the same inputs always give the same flight.
 - [x] Phase 0: project setup (folder, virtual environment, pygame, git).
 - [x] Phase 1: the game: flight and fuel, gimbal steering, landing pad, camera and grid,
       physics split from drawing, tests, landing legs with suspension, crashes and
-      explosions, the booster's look, and legs that open before landing and give out
-      in a crash.
+      explosions, the booster's look, legs that open before landing and give out in a
+      crash, and the on-screen panels.
 - [ ] Phase 2: the RL environment.
 - [ ] Phase 3: learning.
