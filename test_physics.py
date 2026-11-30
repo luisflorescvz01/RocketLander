@@ -7,7 +7,7 @@ import pytest
 from physics import (
     DT, GRAVITY, START_HEIGHT, ROCKET_HEIGHT, DRY_MASS, START_FUEL, MAX_THRUST, MAX_FUEL_FLOW,
     MAX_GIMBAL, GIMBAL_RATE, LEG_SPAN, LEG_DROP, LEG_LENGTH, LEG_STIFFNESS, DEPLOY_HEIGHT, DEPLOY_TIME,
-    SETTLE_TIME, EXPLOSION_SPEED, Rocket,
+    SETTLE_TIME, EXPLOSION_SPEED, Rocket, StartSettings,
 )
 
 
@@ -497,6 +497,60 @@ def test_broken_legs_hold_nothing_up_so_the_body_sits_on_the_ground():
     assert rocket.foot_contacts == [False, False]  # A broken leg touches nothing...
     lowest_corner = min(y for _, y in rocket.corners())
     assert -0.2 < lowest_corner <= 0.0             # ...so the hull rests on the ground itself.
+
+
+# --- Start settings ------------------------------------------------------------
+
+def test_a_rocket_without_settings_starts_with_the_defaults():
+    assert vars(Rocket()) == vars(Rocket(StartSettings()))
+
+
+def test_every_start_setting_is_applied():
+    settings = StartSettings(height=60, x=8, vx=-3, vy=-5, angle=0, fuel=12, gravity=3.71)
+    rocket = Rocket(settings)
+    assert rocket.clearance() == pytest.approx(60)
+    assert rocket.x == 8
+    assert rocket.vx == -3
+    assert rocket.vy == -5
+    assert rocket.fuel == 12
+    assert rocket.gravity == 3.71
+    assert rocket.settings == settings      # Kept, so a restart can use the same settings.
+
+
+def test_the_start_angle_is_given_in_degrees():
+    rocket = Rocket(StartSettings(angle=20))
+    assert rocket.angle == pytest.approx(math.radians(20))
+
+
+def test_a_tilted_start_still_puts_the_lowest_point_at_the_start_height():
+    rocket = Rocket(StartSettings(height=30, angle=-25))
+    assert rocket.clearance() == pytest.approx(30)
+
+
+@pytest.mark.parametrize("gravity", [9.81, 3.71, 1.62])      # Earth, Mars, the Moon.
+def test_free_fall_follows_the_chosen_gravity(gravity):
+    rocket = Rocket(StartSettings(x=0, vx=0, gravity=gravity))
+    rocket.leg_deploy = 1.0                 # Open legs, so the feet stay where they are.
+    drop = rocket.clearance()
+    fly(rocket, 0.0, 0.0, seconds=20)
+    # Exact physics: t = sqrt(2h / g). Weaker gravity, longer fall.
+    assert rocket.time == pytest.approx(math.sqrt(2 * drop / gravity), abs=DT)
+
+
+def test_hovering_takes_less_throttle_in_weaker_gravity():
+    rocket = Rocket(StartSettings(x=0, vx=0, gravity=3.71))
+    hover = (DRY_MASS + START_FUEL) * 3.71 / MAX_THRUST     # About 0.19, not 0.49.
+    fly(rocket, hover, 0.0, seconds=1)
+    assert abs(rocket.vy) < 0.1
+
+
+def test_restarting_from_a_rockets_settings_gives_the_same_start():
+    first = Rocket(StartSettings(height=25, vy=-4, angle=10, gravity=5.0))
+    fly(first, 0.7, 1.0, seconds=2)         # Fly it a bit...
+    again = Rocket(first.settings)          # ...then start over the same way.
+    # Flying must not have changed the settings: a brand-new copy gives the same start.
+    fresh = Rocket(StartSettings(height=25, vy=-4, angle=10, gravity=5.0))
+    assert vars(again) == vars(fresh)
 
 
 # --- Determinism --------------------------------------------------------------

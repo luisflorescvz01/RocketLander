@@ -8,7 +8,7 @@ import math
 import pygame
 
 from physics import (
-    GRAVITY, DRY_MASS, START_FUEL, MAX_THRUST, MAX_GIMBAL, PAD_WIDTH,
+    DRY_MASS, START_FUEL, MAX_THRUST, MAX_GIMBAL, PAD_WIDTH,
     SAFE_SPEED, SAFE_ANGLE, SETTLE_SPIN,
 )
 
@@ -19,6 +19,7 @@ CRASHED_COLOR = (180, 50, 40)
 # Panel colors. The fourth number is alpha (opacity): 0 = invisible, 255 = solid.
 PANEL_COLOR = (250, 252, 253, 215)
 PANEL_EDGE_COLOR = (185, 198, 205)
+PAUSE_SHADE_COLOR = (20, 30, 35, 80)      # Laid over everything while paused.
 HEADER_COLOR = (120, 135, 142)
 LABEL_COLOR = (85, 98, 105)
 VALUE_COLOR = (30, 40, 45)
@@ -94,64 +95,64 @@ def fuel_color(fuel):
 
 def _draw_flight_panel(screen, fonts, rocket, x, y):
     height = 2 * PADDING + 2 * HEADER_HEIGHT + 6 * ROW_HEIGHT
-    _panel(screen, x, y, height)
+    panel(screen, x, y, height)
     y = y + PADDING
-    y = _header(screen, fonts, x, y, "FLIGHT", f"T+ {rocket.time:.1f} s")
-    y = _row(screen, fonts, x, y, "Height", f"{max(0.0, rocket.clearance()):.1f} m")
-    y = _row(screen, fonts, x, y, "Vertical", signed(rocket.vy, " m/s"), descent_color(rocket.vy))
-    y = _row(screen, fonts, x, y, "Sideways", signed(rocket.vx, " m/s"))
+    y = header(screen, fonts, x, y, "FLIGHT", f"T+ {rocket.time:.1f} s")
+    y = row(screen, fonts, x, y, "Height", f"{max(0.0, rocket.clearance()):.1f} m")
+    y = row(screen, fonts, x, y, "Vertical", signed(rocket.vy, " m/s"), descent_color(rocket.vy))
+    y = row(screen, fonts, x, y, "Sideways", signed(rocket.vx, " m/s"))
     on_pad = abs(rocket.pad_offset()) <= PAD_WIDTH / 2
-    y = _row(screen, fonts, x, y, "To pad", signed(rocket.pad_offset(), " m"),
+    y = row(screen, fonts, x, y, "To pad", signed(rocket.pad_offset(), " m"),
              GOOD_COLOR if on_pad else VALUE_COLOR)
 
-    y = _header(screen, fonts, x, y, "ATTITUDE")
+    y = header(screen, fonts, x, y, "ATTITUDE")
     # The two attitude values end early, to leave room for the dial on the right.
     value_right = x + PANEL_WIDTH - PADDING - 2 * DIAL_RADIUS - 14
     tilt = rocket.tilt()
     _draw_dial(screen, x + PANEL_WIDTH - PADDING - DIAL_RADIUS - 2, y + ROW_HEIGHT, tilt)
-    y = _row(screen, fonts, x, y, "Tilt", signed(math.degrees(tilt), "°"), tilt_color(tilt),
+    y = row(screen, fonts, x, y, "Tilt", signed(math.degrees(tilt), "°"), tilt_color(tilt),
              value_right)
     spin_color = WARN_COLOR if abs(rocket.spin) > SETTLE_SPIN else VALUE_COLOR
-    _row(screen, fonts, x, y, "Spin", signed(math.degrees(rocket.spin), "°/s"), spin_color,
+    row(screen, fonts, x, y, "Spin", signed(math.degrees(rocket.spin), "°/s"), spin_color,
          value_right)
 
 
 def _draw_engine_panel(screen, fonts, rocket, x, y):
     rows = 6 if rocket.impact_speed is not None else 5
     height = 2 * PADDING + 2 * HEADER_HEIGHT + rows * ROW_HEIGHT
-    _panel(screen, x, y, height)
+    panel(screen, x, y, height)
     y = y + PADDING
-    weight = (DRY_MASS + rocket.fuel) * GRAVITY
-    y = _header(screen, fonts, x, y, "ENGINE", f"max TWR {MAX_THRUST / weight:.2f}")
+    weight = (DRY_MASS + rocket.fuel) * rocket.gravity
+    y = header(screen, fonts, x, y, "ENGINE", f"max TWR {MAX_THRUST / weight:.2f}")
 
-    _bar(screen, x, y, rocket.throttle, THROTTLE_COLOR)
-    y = _row(screen, fonts, x, y, "Throttle", f"{rocket.throttle:.0%}")
-    _bar(screen, x, y, rocket.fuel / START_FUEL, fuel_color(rocket.fuel))
-    y = _row(screen, fonts, x, y, "Fuel", f"{rocket.fuel:.1f} kg")
+    bar(screen, x, y, rocket.throttle, THROTTLE_COLOR)
+    y = row(screen, fonts, x, y, "Throttle", f"{rocket.throttle:.0%}")
+    bar(screen, x, y, rocket.fuel / START_FUEL, fuel_color(rocket.fuel))
+    y = row(screen, fonts, x, y, "Fuel", f"{rocket.fuel:.1f} kg")
     _draw_nozzle_track(screen, x, y, rocket.gimbal / MAX_GIMBAL)
-    y = _row(screen, fonts, x, y, "Nozzle", signed(math.degrees(rocket.gimbal), "°"))
+    y = row(screen, fonts, x, y, "Nozzle", signed(math.degrees(rocket.gimbal), "°"))
 
-    y = _header(screen, fonts, x, y, "LEGS")
+    y = header(screen, fonts, x, y, "LEGS")
     if any(rocket.legs_broken):
         state, color = "Broken", DANGER_COLOR
     elif rocket.leg_deploy == 0:
         state, color = "Stowed", VALUE_COLOR
     elif rocket.leg_deploy < 1:
-        _bar(screen, x, y, rocket.leg_deploy, GOOD_COLOR)
+        bar(screen, x, y, rocket.leg_deploy, GOOD_COLOR)
         state, color = f"{rocket.leg_deploy:.0%}", VALUE_COLOR
     else:
         state, color = "Open", GOOD_COLOR
-    y = _row(screen, fonts, x, y, "Legs", state, color)
+    y = row(screen, fonts, x, y, "Legs", state, color)
     _draw_feet(screen, fonts, x, y, rocket)
-    y = _row(screen, fonts, x, y, "Feet", "")
+    y = row(screen, fonts, x, y, "Feet", "")
     if rocket.impact_speed is not None:
         color = GOOD_COLOR if rocket.impact_speed <= SAFE_SPEED else DANGER_COLOR
-        _row(screen, fonts, x, y, "Touchdown", f"{rocket.impact_speed:.1f} m/s", color)
+        row(screen, fonts, x, y, "Touchdown", f"{rocket.impact_speed:.1f} m/s", color)
 
 
-# --- Building blocks ------------------------------------------------------------------
+# --- Building blocks (also used by menu.py) ----------------------------------------------
 
-def _panel(screen, x, y, height, width=PANEL_WIDTH):
+def panel(screen, x, y, height, width=PANEL_WIDTH):
     """A see-through rounded box. Alpha only works on a surface made with SRCALPHA."""
     box = pygame.Surface((width, height), pygame.SRCALPHA)
     pygame.draw.rect(box, PANEL_COLOR, box.get_rect(), border_radius=8)
@@ -159,7 +160,7 @@ def _panel(screen, x, y, height, width=PANEL_WIDTH):
     screen.blit(box, (x, y))
 
 
-def _header(screen, fonts, x, y, title, right_text=None):
+def header(screen, fonts, x, y, title, right_text=None):
     """A small section title with a thin line under it. Returns the y below it."""
     left, right = x + PADDING, x + PANEL_WIDTH - PADDING
     middle = y + HEADER_HEIGHT / 2 - 2
@@ -173,7 +174,7 @@ def _header(screen, fonts, x, y, title, right_text=None):
     return y + HEADER_HEIGHT
 
 
-def _row(screen, fonts, x, y, label, value, color=VALUE_COLOR, value_right=None):
+def row(screen, fonts, x, y, label, value, color=VALUE_COLOR, value_right=None):
     """A label on the left and its value lined up on the right. Returns the y below it."""
     middle = y + ROW_HEIGHT / 2
     if value_right is None:
@@ -186,7 +187,7 @@ def _row(screen, fonts, x, y, label, value, color=VALUE_COLOR, value_right=None)
     return y + ROW_HEIGHT
 
 
-def _bar(screen, x, y, fraction, color):
+def bar(screen, x, y, fraction, color):
     """A horizontal bar in the row starting at y, filled from the left by fraction (0 to 1)."""
     left, width = x + BAR_LEFT, PANEL_WIDTH - BAR_LEFT - BAR_RIGHT
     top = y + ROW_HEIGHT / 2 - 4
@@ -251,7 +252,7 @@ def wrap(text, font, max_width):
 
 
 def draw_result(screen, fonts, rocket):
-    """Once the flight is over: the outcome, why, and how to try again, in a centered panel."""
+    """Once the flight is over: the outcome, why, and how to go on, in a centered panel."""
     if rocket.status == "flying":
         return
     # A dictionary looks up the title and color for each outcome.
@@ -268,9 +269,24 @@ def draw_result(screen, fonts, rocket):
         details.append(rocket.crash_reason.capitalize())
         if rocket.exploded():
             details.append(f"The body hit at {rocket.body_impact_speed:.1f} m/s and exploded")
+    message_panel(screen, fonts, title, color, details, "R RESTART  ·  M MENU")
 
-    # The panel sits at the top center, in the gap between the two data panels, so it never
-    # covers the rocket. Long lines wrap to fit that gap.
+
+def draw_paused(screen, fonts):
+    """The game is paused: dim the frozen scene, then say so on top, and how to go on."""
+    shade = pygame.Surface(screen.get_size(), pygame.SRCALPHA)
+    shade.fill(PAUSE_SHADE_COLOR)
+    screen.blit(shade, (0, 0))
+    message_panel(screen, fonts, "PAUSED", VALUE_COLOR, ["The flight is frozen."],
+                  "SPACE RESUME  ·  M MENU")
+
+
+def message_panel(screen, fonts, title, color, details, footer):
+    """A centered panel: a big title, a few lines of detail, and a small footer.
+
+    It sits at the top center, in the gap between the two data panels, so it never covers
+    the rocket. Long lines wrap to fit that gap.
+    """
     gap = screen.get_width() - 2 * (MARGIN + PANEL_WIDTH) - 2 * MARGIN
     inner = gap - 2 * PADDING
     lines = [line for text in details for line in wrap(text, fonts["label"], inner)]
@@ -278,12 +294,12 @@ def draw_result(screen, fonts, rocket):
     # Render every line first: their sizes decide how big the panel must be.
     images = [fonts["title"].render(title, True, color)]
     images += [fonts["label"].render(line, True, VALUE_COLOR) for line in lines]
-    images.append(fonts["header"].render("PRESS R TO RESTART", True, HEADER_COLOR))
+    images.append(fonts["header"].render(footer, True, HEADER_COLOR))
     gaps = [4] + [0] * (len(lines) - 1) + [8]        # Space above each line after the title.
     width = min(gap, max(image.get_width() for image in images) + 2 * 20)
     height = sum(image.get_height() for image in images) + sum(gaps) + 2 * 10
     x, y = (screen.get_width() - width) / 2, MARGIN
-    _panel(screen, x, y, height, width)
+    panel(screen, x, y, height, width)
     y = y + 10
     for image, space in zip(images, [0] + gaps):
         y = y + space
@@ -293,18 +309,21 @@ def draw_result(screen, fonts, rocket):
 
 # --- The controls ---------------------------------------------------------------------
 
-CONTROLS = [("W", "S", "throttle"), ("Z", "full"), ("X", "cut"), ("A", "D", "nozzle"),
-            ("R", "restart"), ("Esc", "quit")]
+# What the keys do, for each game state: (key, ..., action).
+FLIGHT_CONTROLS = [("W", "S", "throttle"), ("Z", "full"), ("X", "cut"), ("A", "D", "nozzle"),
+                   ("Space", "pause"), ("R", "restart"), ("M", "menu"), ("Esc", "quit")]
+MENU_CONTROLS = [("↑", "↓", "choose"), ("←", "→", "change"),
+                 ("Space", "Enter", "start"), ("Esc", "quit")]
 KEY_COLOR = (236, 240, 242)              # Key caps, on the dark ground.
 KEY_TEXT_COLOR = (40, 48, 52)
 CONTROLS_TEXT_COLOR = (205, 214, 219)
 
 
-def draw_controls(screen, fonts):
+def draw_controls(screen, fonts, controls):
     """A line of key caps along the bottom, so the game explains itself."""
     # First lay everything out from left to right, as (kind, image) pieces...
     pieces = []
-    for *keys, action in CONTROLS:
+    for *keys, action in controls:
         for key in keys:
             pieces.append(("key", fonts["header"].render(key, True, KEY_TEXT_COLOR)))
         pieces.append(("text", fonts["header"].render(action, True, CONTROLS_TEXT_COLOR)))
