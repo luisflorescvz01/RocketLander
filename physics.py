@@ -9,8 +9,8 @@ GRAVITY = 9.81               # Downward acceleration, m/s².
 START_HEIGHT = 40.0          # Rocket's starting height above ground, m.
 START_X = -15.0              # Starting sideways position, m (0 = screen center, + = right).
 START_VX = 2.0               # Starting sideways velocity, m/s (+ = moving right).
-ROCKET_WIDTH = 2.0           # m
-ROCKET_HEIGHT = 8.0          # m
+ROCKET_WIDTH = 1.2           # m
+ROCKET_HEIGHT = 10.0         # m
 LEG_SPAN = 2.2               # How far each foot is out from the center line, m.
 LEG_DROP = 1.2               # How far the feet reach below the bottom of the body, m.
 
