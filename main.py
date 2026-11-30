@@ -6,7 +6,7 @@ import pygame
 
 from art import draw_rocket
 from effects import Explosion
-from hud import PANELS_BOTTOM, draw_hud, draw_result, load_fonts
+from hud import PANELS_BOTTOM, draw_controls, draw_hud, draw_result, load_fonts
 from physics import DT, ROCKET_HEIGHT, PAD_X, PAD_WIDTH, Rocket
 
 # --- Settings -------------------------------------------------------------
@@ -99,10 +99,8 @@ def main():
     screen = pygame.display.set_mode((WIDTH, HEIGHT))  # Open the window.
     pygame.display.set_caption("RocketLander")
     clock = pygame.time.Clock()                       # Keeps the loop at a steady speed.
-    font = pygame.font.SysFont("consolas", 18)        # For the result's hint lines.
-    hud_fonts = load_fonts()                          # For the panels of flight data.
-    big_font = pygame.font.SysFont("consolas", 48, bold=True)  # For LANDED / CRASHED.
-    small_font = pygame.font.SysFont("consolas", 13)           # For grid labels.
+    hud_fonts = load_fonts()                          # For the panels, result and controls.
+    small_font = pygame.font.SysFont("consolas", 13)  # For grid labels.
 
     rocket = Rocket()    # All of the rocket's state in one object.
     camera = Camera()    # Turns world meters into screen pixels, frame by frame.
@@ -167,9 +165,10 @@ def main():
         if explosion is not None:
             explosion.draw(screen, camera, SKY_COLOR)
 
-        # The information on top of everything: the panels, then the result once it's over.
+        # The information on top of everything: panels, controls, and the result once it's over.
         draw_hud(screen, hud_fonts, rocket)
-        draw_result(screen, big_font, font, rocket)
+        draw_controls(screen, hud_fonts)
+        draw_result(screen, hud_fonts, rocket)
 
         pygame.display.flip()                         # Show the finished frame.
 

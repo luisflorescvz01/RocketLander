@@ -1,4 +1,4 @@
-"""The on-screen information: two panels of flight data and the result message.
+"""The on-screen information: two panels of flight data, the result, and the controls.
 
 Only reads the rocket's state; never changes it.
 """
@@ -12,7 +12,6 @@ from physics import (
     SAFE_SPEED, SAFE_ANGLE, SETTLE_SPIN,
 )
 
-TEXT_COLOR = (30, 40, 45)
 LANDED_COLOR = (20, 120, 80)
 OFF_PAD_COLOR = (170, 110, 20)
 CRASHED_COLOR = (180, 50, 40)
@@ -46,7 +45,8 @@ def load_fonts():
     """The HUD's fonts. Call after pygame.init(); missing fonts fall back to pygame's own."""
     return {"header": pygame.font.SysFont("segoeui", 12, bold=True),
             "label": pygame.font.SysFont("segoeui", 15),
-            "value": pygame.font.SysFont("consolas", 16, bold=True)}
+            "value": pygame.font.SysFont("consolas", 16, bold=True),
+            "title": pygame.font.SysFont("segoeui", 26, bold=True)}
 
 
 def draw_hud(screen, fonts, rocket):
@@ -151,9 +151,9 @@ def _draw_engine_panel(screen, fonts, rocket, x, y):
 
 # --- Building blocks ------------------------------------------------------------------
 
-def _panel(screen, x, y, height):
+def _panel(screen, x, y, height, width=PANEL_WIDTH):
     """A see-through rounded box. Alpha only works on a surface made with SRCALPHA."""
-    box = pygame.Surface((PANEL_WIDTH, height), pygame.SRCALPHA)
+    box = pygame.Surface((width, height), pygame.SRCALPHA)
     pygame.draw.rect(box, PANEL_COLOR, box.get_rect(), border_radius=8)
     pygame.draw.rect(box, PANEL_EDGE_COLOR, box.get_rect(), width=1, border_radius=8)
     screen.blit(box, (x, y))
@@ -238,26 +238,87 @@ def _draw_feet(screen, fonts, x, y, rocket):
 
 # --- The result -----------------------------------------------------------------------
 
-def draw_result(screen, big_font, font, rocket):
-    """The outcome, centered on screen, once the flight is over."""
+def wrap(text, font, max_width):
+    """Split text into lines that each fit within max_width pixels, breaking between words."""
+    lines = []
+    for word in text.split():
+        candidate = f"{lines[-1]} {word}" if lines else word
+        if lines and font.size(candidate)[0] <= max_width:
+            lines[-1] = candidate                    # The word still fits on this line...
+        else:
+            lines.append(word)                       # ...or it starts a new one.
+    return lines
+
+
+def draw_result(screen, fonts, rocket):
+    """Once the flight is over: the outcome, why, and how to try again, in a centered panel."""
     if rocket.status == "flying":
         return
     # A dictionary looks up the title and color for each outcome.
     title, color = {"landed": ("LANDED", LANDED_COLOR),
                     "off_pad": ("LANDED OFF PAD", OFF_PAD_COLOR),
                     "crashed": ("CRASHED", CRASHED_COLOR)}[rocket.status]
-    message = big_font.render(title, True, color)
-    # Up to two short lines under the title: why, then how to try again.
-    hints = []
-    if rocket.status == "off_pad":
+    details = []
+    if rocket.status == "landed":
+        details.append(f"Touchdown {rocket.impact_speed:.1f} m/s, {rocket.fuel:.1f} kg fuel left")
+    elif rocket.status == "off_pad":
         missed_by = abs(rocket.pad_offset()) - PAD_WIDTH / 2
-        hints.append(f"Missed the pad by {missed_by:.1f} m")
-    elif rocket.crash_reason:
-        hints.append(rocket.crash_reason.capitalize())
-    hints.append("Press R to restart")
-    # get_rect(center=...) positions an image by its middle instead of its corner.
-    center_x, top = screen.get_width() / 2, screen.get_height() / 3
-    screen.blit(message, message.get_rect(center=(center_x, top)))
-    for i, text in enumerate(hints):
-        hint = font.render(text, True, TEXT_COLOR)
-        screen.blit(hint, hint.get_rect(center=(center_x, top + 45 + i * 24)))
+        details.append(f"Missed the pad by {missed_by:.1f} m")
+    else:
+        details.append(rocket.crash_reason.capitalize())
+        if rocket.exploded():
+            details.append(f"The body hit at {rocket.body_impact_speed:.1f} m/s and exploded")
+
+    # The panel sits at the top center, in the gap between the two data panels, so it never
+    # covers the rocket. Long lines wrap to fit that gap.
+    gap = screen.get_width() - 2 * (MARGIN + PANEL_WIDTH) - 2 * MARGIN
+    inner = gap - 2 * PADDING
+    lines = [line for text in details for line in wrap(text, fonts["label"], inner)]
+
+    # Render every line first: their sizes decide how big the panel must be.
+    images = [fonts["title"].render(title, True, color)]
+    images += [fonts["label"].render(line, True, VALUE_COLOR) for line in lines]
+    images.append(fonts["header"].render("PRESS R TO RESTART", True, HEADER_COLOR))
+    gaps = [4] + [0] * (len(lines) - 1) + [8]        # Space above each line after the title.
+    width = min(gap, max(image.get_width() for image in images) + 2 * 20)
+    height = sum(image.get_height() for image in images) + sum(gaps) + 2 * 10
+    x, y = (screen.get_width() - width) / 2, MARGIN
+    _panel(screen, x, y, height, width)
+    y = y + 10
+    for image, space in zip(images, [0] + gaps):
+        y = y + space
+        screen.blit(image, image.get_rect(midtop=(screen.get_width() / 2, y)))
+        y = y + image.get_height()
+
+
+# --- The controls ---------------------------------------------------------------------
+
+CONTROLS = [("W", "S", "throttle"), ("Z", "full"), ("X", "cut"), ("A", "D", "nozzle"),
+            ("R", "restart"), ("Esc", "quit")]
+KEY_COLOR = (236, 240, 242)              # Key caps, on the dark ground.
+KEY_TEXT_COLOR = (40, 48, 52)
+CONTROLS_TEXT_COLOR = (205, 214, 219)
+
+
+def draw_controls(screen, fonts):
+    """A line of key caps along the bottom, so the game explains itself."""
+    # First lay everything out from left to right, as (kind, image) pieces...
+    pieces = []
+    for *keys, action in CONTROLS:
+        for key in keys:
+            pieces.append(("key", fonts["header"].render(key, True, KEY_TEXT_COLOR)))
+        pieces.append(("text", fonts["header"].render(action, True, CONTROLS_TEXT_COLOR)))
+    spacing = {"key": 4, "text": 16}                   # Space after a key cap / after its action.
+    widths = [max(image.get_width() + 10, 20) if kind == "key" else image.get_width()
+              for kind, image in pieces]
+    total = sum(widths) + sum(spacing[kind] for kind, _ in pieces) - spacing["text"]
+    # ...then draw them, starting where the whole line ends up centered.
+    x = (screen.get_width() - total) / 2
+    middle = screen.get_height() - 20
+    for (kind, image), width in zip(pieces, widths):
+        if kind == "key":
+            pygame.draw.rect(screen, KEY_COLOR, (x, middle - 10, width, 20), border_radius=4)
+            screen.blit(image, image.get_rect(center=(x + width / 2, middle)))
+        else:
+            screen.blit(image, image.get_rect(midleft=(x, middle)))
+        x = x + width + spacing[kind]
