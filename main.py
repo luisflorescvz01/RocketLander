@@ -4,6 +4,7 @@ import math
 
 import pygame
 
+from effects import Explosion
 from physics import (
     DT, GRAVITY, ROCKET_WIDTH, ROCKET_HEIGHT, LEG_SPAN, LEG_DROP,
     DRY_MASS, MAX_THRUST, PAD_X, PAD_WIDTH, Rocket,
@@ -25,6 +26,7 @@ LEG_COLOR = (60, 70, 75)
 CONTACT_COLOR = (30, 150, 90)            # A foot pad that is on the ground.
 TEXT_COLOR = (30, 40, 45)
 WRECK_COLOR = (110, 60, 50)
+CHARRED_COLOR = (55, 45, 42)             # What's left after an explosion.
 LANDED_COLOR = (20, 120, 80)
 OFF_PAD_COLOR = (170, 110, 20)
 CRASHED_COLOR = (180, 50, 40)
@@ -115,6 +117,7 @@ def main():
     rocket = Rocket()    # All of the rocket's state in one object.
     camera = Camera()    # Turns world meters into screen pixels, frame by frame.
     throttle = 0.0       # The keyboard's throttle setting, nudged by W / S.
+    explosion = None     # Created the moment the rocket explodes.
 
     running = True
     while running:
@@ -126,7 +129,8 @@ def main():
                 running = False
             elif event.type == pygame.KEYDOWN and event.key == pygame.K_r:
                 rocket = Rocket()                     # Restart = a brand-new rocket...
-                throttle = 0.0                        # ...with the engine set to off.
+                throttle = 0.0                        # ...with the engine set to off...
+                explosion = None                      # ...and no explosion.
 
         # Held keys. Events say "W was pressed"; get_pressed() says "W is down now".
         keys = pygame.key.get_pressed()
@@ -140,6 +144,12 @@ def main():
 
         # 2. Update the game state: one physics step, all done in physics.py.
         rocket.step(throttle, gimbal_command)
+
+        # The explosion only reads the rocket's state; the physics never knows it exists.
+        if explosion is None and rocket.exploded():
+            explosion = Explosion(rocket.x, rocket.y)
+        if explosion is not None:
+            explosion.update(DT, (rocket.x, rocket.y))   # The wreck keeps smoking where it lies.
 
         # 3. Draw: paint everything again, back to front.
         camera.follow(rocket)                         # Choose this frame's view first.
@@ -198,8 +208,17 @@ def main():
             pygame.draw.line(screen, pad_color, camera.to_screen(pad_left), camera.to_screen(pad_right), strut_width)
 
         # The body is now a rotated polygon from its four corners.
-        body_color = WRECK_COLOR if rocket.status == "crashed" else ROCKET_COLOR
+        if rocket.exploded():
+            body_color = CHARRED_COLOR
+        elif rocket.status == "crashed":
+            body_color = WRECK_COLOR
+        else:
+            body_color = ROCKET_COLOR
         pygame.draw.polygon(screen, body_color, [camera.to_screen(p) for p in rocket.corners()])
+
+        # Fire and smoke go on top of the wreck.
+        if explosion is not None:
+            explosion.draw(screen, camera, SKY_COLOR)
 
         # On-screen readout so we can check the physics.
         weight = (DRY_MASS + rocket.fuel) * GRAVITY
