@@ -5,7 +5,7 @@ import math
 import pygame
 
 from effects import blend
-from physics import ROCKET_WIDTH, ROCKET_HEIGHT, LEG_SPAN, LEG_DROP
+from physics import ROCKET_WIDTH, ROCKET_HEIGHT
 
 BODY_COLOR = (244, 246, 248)             # Clean white hull.
 SCORCHED_COLOR = (170, 158, 150)         # The hull after a crash.
@@ -20,9 +20,11 @@ FLAME_CORE_COLOR = (255, 225, 130)
 LEG_COLOR = (45, 48, 52)                 # Carbon-grey legs.
 CONTACT_COLOR = (30, 150, 90)            # A foot pad that is on the ground.
 
-# Where the legs attach to the body, measured up from its bottom edge (drawing only).
-LEG_HIP_HEIGHT = 1.6         # The main strut's top joint, m.
-LEG_BRACE_HEIGHT = 0.2       # The brace's top joint, m.
+# Where each leg's brace attaches to the body, measured up from its bottom edge (drawing
+# only; the leg's own hinge comes from physics.py). Stowed, the brace folds along the body.
+LEG_BRACE_HEIGHT = 2.4       # m
+HINGE_RADIUS = 0.22          # The round hinge joint drawn where each leg attaches, m.
+PAD_HALF_WIDTH = 0.4         # Half the width of a fully unfolded foot pad, m.
 
 # The engine bell hangs from the middle of the body's bottom edge (drawing only), m.
 BELL_LENGTH = 0.75
@@ -53,7 +55,7 @@ _name_image = None           # That drawing, kept so it's made only once.
 
 
 def draw_rocket(screen, camera, rocket):
-    """Draw the flame, engine bell, legs and body, back to front."""
+    """Draw the flame, engine bell, body and legs, back to front."""
     def to_screen(local_x, local_y):
         """A point on the rocket (meters from its center, upright) -> a pixel position."""
         return camera.to_screen(rocket.to_world(local_x, local_y))
@@ -71,7 +73,6 @@ def draw_rocket(screen, camera, rocket):
         return max(1, round(meters * camera.scale))
 
     _draw_engine(screen, camera, rocket)
-    _draw_legs(screen, camera, rocket, width)
 
     if rocket.exploded():
         hull = CHARRED_COLOR
@@ -111,6 +112,9 @@ def draw_rocket(screen, camera, rocket):
     outline = [to_screen(x, y) for x, y in ((-w, ENGINE_SECTION_TOP), (-w, TOP),
                                              (w, TOP), (w, ENGINE_SECTION_TOP))]
     pygame.draw.polygon(screen, OUTLINE_COLOR, outline, width(0.05))
+
+    # Legs last: they are mounted on the outside of the hull, so stowed they lie over its edge.
+    _draw_legs(screen, camera, rocket, width, hull)
 
 
 def _draw_name(screen, camera, rocket):
@@ -160,23 +164,33 @@ def _draw_engine(screen, camera, rocket):
         along(BELL_LENGTH, BELL_EXIT_HALF_WIDTH), along(BELL_LENGTH, -BELL_EXIT_HALF_WIDTH)])
 
 
-def _draw_legs(screen, camera, rocket, width):
-    """The legs, drawn before the body so they seem to attach behind it."""
+def _draw_legs(screen, camera, rocket, width, hull):
+    """Each leg: brace, strut, foot pad and hinge. Stowed they fold flat along the hull."""
     strut = width(0.25)
-    for side, foot, touching in zip((-1, 1), rocket.feet(), rocket.foot_contacts):
-        hip = rocket.to_world(side * ROCKET_WIDTH / 2, BOTTOM + LEG_HIP_HEIGHT)
+    across = (math.cos(rocket.angle), -math.sin(rocket.angle))   # The rocket's "right", world.
+    # The pads fold away while stowed and unfold as the legs open: 0 m wide, then 0.8 m.
+    pad_half = PAD_HALF_WIDTH * rocket.leg_deploy
+    for side, hinge, foot, touching in zip((-1, 1), rocket.hinges(), rocket.feet(),
+                                           rocket.foot_contacts):
         brace_top = rocket.to_world(side * ROCKET_WIDTH / 2, BOTTOM + LEG_BRACE_HEIGHT)
-        pad_left = rocket.to_world(side * LEG_SPAN - 0.4, BOTTOM - LEG_DROP)
-        pad_right = rocket.to_world(side * LEG_SPAN + 0.4, BOTTOM - LEG_DROP)
+        # The foot pad: centered on the foot, square to the rocket.
+        pad_left = (foot[0] - across[0] * pad_half, foot[1] - across[1] * pad_half)
+        pad_right = (foot[0] + across[0] * pad_half, foot[1] + across[1] * pad_half)
         # A foot pressed into the ground (a squashed or broken leg) is drawn on the
         # ground instead, so the leg looks compressed rather than stuck through it.
         lift = max(0.0, -foot[1])
         foot = (foot[0], foot[1] + lift)
         pad_left = (pad_left[0], pad_left[1] + lift)
         pad_right = (pad_right[0], pad_right[1] + lift)
-        middle = ((hip[0] + foot[0]) / 2, (hip[1] + foot[1]) / 2)
+        middle = ((hinge[0] + foot[0]) / 2, (hinge[1] + foot[1]) / 2)
         pygame.draw.line(screen, LEG_COLOR, camera.to_screen(brace_top),
                          camera.to_screen(middle), max(1, strut // 2))
-        pygame.draw.line(screen, LEG_COLOR, camera.to_screen(hip), camera.to_screen(foot), strut)
-        pad_color = CONTACT_COLOR if touching else LEG_COLOR
-        pygame.draw.line(screen, pad_color, camera.to_screen(pad_left), camera.to_screen(pad_right), strut)
+        pygame.draw.line(screen, LEG_COLOR, camera.to_screen(hinge), camera.to_screen(foot), strut)
+        if pad_half > 0:
+            pad_color = CONTACT_COLOR if touching else LEG_COLOR
+            pygame.draw.line(screen, pad_color, camera.to_screen(pad_left),
+                             camera.to_screen(pad_right), strut)
+        # The hinge on top: a dark ring with a hull-colored center, like a bolt.
+        center = camera.to_screen(hinge)
+        pygame.draw.circle(screen, LEG_COLOR, center, max(2, HINGE_RADIUS * camera.scale))
+        pygame.draw.circle(screen, hull, center, max(1, HINGE_RADIUS * 0.4 * camera.scale))

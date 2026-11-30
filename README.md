@@ -18,8 +18,10 @@ python -m venv .venv
 
 W / S raise and lower the throttle, A / D swivel the engine nozzle, R restarts, Esc quits.
 
-Bring the booster down onto the striped pad and settle on both legs. A foot touching
-down faster than 5 m/s breaks its leg, and a crash at 8 m/s or more explodes.
+Bring the booster down onto the striped pad and settle on both legs. The legs start
+folded and swing open by themselves below 20 m, taking 1.5 s, so come down slowly enough
+for them to finish. A foot touching down faster than 5 m/s breaks its leg, and a crash at
+8 m/s or more explodes.
 
 ## Run the tests
 
@@ -28,8 +30,8 @@ down faster than 5 m/s breaks its leg, and a crash at 8 m/s or more explodes.
 ```
 
 The tests in `test_physics.py` check the physics in `physics.py`: gravity, thrust,
-fuel, the nozzle, steering, the landing legs, crashes, and that the same inputs always
-give the same flight.
+fuel, the nozzle, steering, the landing legs and how they open, crashes, and that the
+same inputs always give the same flight.
 
 ## Files
 
@@ -46,6 +48,6 @@ give the same flight.
 - [x] Phase 0: project setup (folder, virtual environment, pygame, git).
 - [x] Phase 1: the game: flight and fuel, gimbal steering, landing pad, camera and grid,
       physics split from drawing, tests, landing legs with suspension, crashes and
-      explosions, and the booster's look.
+      explosions, the booster's look, and legs that open before landing.
 - [ ] Phase 2: the RL environment.
 - [ ] Phase 3: learning.

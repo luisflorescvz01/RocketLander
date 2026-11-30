@@ -179,8 +179,14 @@ def main():
                  f"throttle  {rocket.throttle:5.0%}   (W / S)",
                  f"fuel      {rocket.fuel:5.1f} kg",
                  f"max TWR   {MAX_THRUST / weight:5.2f}"]
+        if rocket.leg_deploy == 0:
+            lines.append("legs      stowed")
+        elif rocket.leg_deploy < 1:
+            lines.append(f"legs      opening {rocket.leg_deploy:.0%}")
+        else:
+            lines.append("legs      open")
         left, right = ("down" if touching else "up" for touching in rocket.foot_contacts)
-        lines.append(f"legs      {left} / {right}")
+        lines.append(f"feet      {left} / {right}")
         if rocket.impact_speed is not None:
             lines.append(f"impact    {rocket.impact_speed:5.1f} m/s")
         for i, text in enumerate(lines):
