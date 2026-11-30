@@ -5,8 +5,9 @@ import math
 import pytest
 
 from physics import (
-    DT, GRAVITY, DRY_MASS, START_FUEL, MAX_THRUST, MAX_FUEL_FLOW,
-    MAX_GIMBAL, GIMBAL_RATE, LEG_STIFFNESS, SETTLE_TIME, EXPLOSION_SPEED, Rocket,
+    DT, GRAVITY, START_HEIGHT, ROCKET_HEIGHT, DRY_MASS, START_FUEL, MAX_THRUST, MAX_FUEL_FLOW,
+    MAX_GIMBAL, GIMBAL_RATE, LEG_SPAN, LEG_DROP, LEG_LENGTH, LEG_STIFFNESS, DEPLOY_HEIGHT, DEPLOY_TIME,
+    SETTLE_TIME, EXPLOSION_SPEED, Rocket,
 )
 
 
@@ -312,6 +313,134 @@ def test_only_crashed_rockets_can_have_exploded():
     landed = fly(placed_rocket(0.3), 0.0, 0.0, seconds=10)
     assert not flying.exploded()
     assert landed.status == "landed" and not landed.exploded()
+
+
+# --- Opening the legs -----------------------------------------------------------
+
+def stowed_rocket(height):
+    """A fresh rocket, legs still stowed, whose lowest point is `height` m up, not moving."""
+    rocket = Rocket()
+    rocket.x = 0.0
+    rocket.vx = 0.0
+    rocket.y = rocket.y - (rocket.clearance() - height)
+    return rocket
+
+
+def hover_throttle(rocket):
+    """The throttle that holds this rocket still right now."""
+    return (DRY_MASS + rocket.fuel) * GRAVITY / MAX_THRUST
+
+
+def body_bottom_y(rocket):
+    """World height of the middle of the body's bottom edge, m."""
+    return rocket.base()[1]
+
+
+def test_a_new_rocket_starts_with_its_legs_stowed_along_the_body():
+    rocket = Rocket()
+    assert rocket.leg_deploy == 0.0
+    # Folded up, both feet are higher than the bottom of the body...
+    assert all(y > body_bottom_y(rocket) for _, y in rocket.feet())
+    # ...so the lowest point is the body itself, at the starting height.
+    assert rocket.clearance() == pytest.approx(START_HEIGHT)
+
+
+def test_open_legs_put_the_feet_exactly_where_leg_span_and_leg_drop_say():
+    rocket = Rocket()
+    rocket.leg_deploy = 1.0
+    (left_x, left_y), (right_x, right_y) = rocket.feet()
+    foot_y = rocket.y - ROCKET_HEIGHT / 2 - LEG_DROP
+    assert left_x == pytest.approx(rocket.x - LEG_SPAN)
+    assert right_x == pytest.approx(rocket.x + LEG_SPAN)
+    assert left_y == pytest.approx(foot_y)
+    assert right_y == pytest.approx(foot_y)
+
+
+def test_each_leg_is_a_rigid_strut_from_its_hinge_to_its_foot():
+    rocket = Rocket()
+    rocket.angle = math.radians(25)              # Tilted, so the check isn't only upright.
+    for deploy in (0.0, 0.3, 0.6, 1.0):
+        rocket.leg_deploy = deploy
+        for hinge, foot in zip(rocket.hinges(), rocket.feet()):
+            assert math.dist(hinge, foot) == pytest.approx(LEG_LENGTH)
+
+
+def test_the_legs_stay_stowed_high_up():
+    rocket = stowed_rocket(DEPLOY_HEIGHT + 5)
+    fly(rocket, hover_throttle(rocket), 0.0, seconds=2)
+    assert rocket.leg_deploy == 0.0
+
+
+def test_the_legs_start_opening_as_the_rocket_drops_below_deploy_height():
+    rocket = stowed_rocket(DEPLOY_HEIGHT + 0.5)
+    while rocket.leg_deploy == 0.0:              # Free fall until they start to move.
+        rocket.step(0.0, 0.0)
+        assert rocket.time < 2, "the legs never started opening"
+    # The lowest point (still the body: the legs barely moved) has just passed DEPLOY_HEIGHT.
+    assert DEPLOY_HEIGHT - 0.2 < body_bottom_y(rocket) < DEPLOY_HEIGHT
+
+
+def test_opening_takes_deploy_time():
+    rocket = stowed_rocket(DEPLOY_HEIGHT - 5)
+    started = None
+    while rocket.leg_deploy < 1.0:
+        rocket.step(hover_throttle(rocket), 0.0)   # Hover, so nothing touches the ground.
+        if started is None and rocket.leg_deploy > 0:
+            started = rocket.time - DT             # It began during this step.
+        assert rocket.time < 5, "the legs never finished opening"
+    assert rocket.time - started == pytest.approx(DEPLOY_TIME, abs=DT)
+
+
+def test_once_started_the_legs_keep_opening_even_back_above_deploy_height():
+    rocket = stowed_rocket(DEPLOY_HEIGHT - 0.5)
+    rocket.step(0.0, 0.0)                          # They start opening...
+    assert rocket.leg_deploy > 0
+    fly(rocket, 1.0, 0.0, seconds=2)               # ...then full throttle climbs back up...
+    assert rocket.clearance() > DEPLOY_HEIGHT
+    assert rocket.leg_deploy == 1.0                # ...and they still finish, never folding.
+
+
+def test_the_feet_only_reach_below_the_body_late_in_the_opening():
+    # Swinging from straight up to down and out, a foot is above the body's bottom for most
+    # of the swing. Before about 77% open, the body would touch the ground first.
+    rocket = Rocket()
+    rocket.leg_deploy = 0.7
+    assert rocket.feet()[0][1] > body_bottom_y(rocket)
+    rocket.leg_deploy = 0.85
+    assert rocket.feet()[0][1] < body_bottom_y(rocket)
+
+
+def test_touching_down_with_stowed_legs_is_a_crash():
+    rocket = fly(stowed_rocket(0.3), 0.0, 0.0, seconds=10)
+    assert rocket.status == "crashed"
+    assert "body" in rocket.crash_reason
+
+
+def test_free_falling_from_the_start_crashes_before_the_legs_finish_opening():
+    rocket = fly(Rocket(), 0.0, 0.0, seconds=10)
+    assert rocket.status == "crashed"
+    assert "body" in rocket.crash_reason
+    assert 0 < rocket.leg_deploy < 1
+
+
+def test_a_slow_descent_opens_the_legs_in_time_and_lands():
+    rocket = Rocket()
+    rocket.x = rocket.vx = 0.0
+    for _ in range(round(60 / DT)):
+        if rocket.status != "flying":
+            break
+        # A simple autopilot: push harder when falling faster than 1.5 m/s, softer when slower.
+        mass = DRY_MASS + rocket.fuel
+        rocket.step((mass * GRAVITY + mass * 2.0 * (-1.5 - rocket.vy)) / MAX_THRUST, 0.0)
+    assert rocket.leg_deploy == 1.0
+    assert rocket.status == "landed"
+
+
+def test_a_wrecks_legs_stay_as_they_were_when_it_crashed():
+    rocket = fly(Rocket(), 0.0, 0.0, seconds=10)   # Crashes with the legs half open.
+    deploy = rocket.leg_deploy
+    crash_then_watch(rocket, seconds=2)
+    assert rocket.leg_deploy == deploy
 
 
 # --- Determinism --------------------------------------------------------------
