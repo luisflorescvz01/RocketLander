@@ -140,11 +140,14 @@ def main():
             elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
                 running = False
             elif state == "menu":
-                start_key = event.type == pygame.KEYDOWN and event.key in (pygame.K_SPACE,
-                                                                           pygame.K_RETURN)
-                clicked = (event.type == pygame.MOUSEBUTTONDOWN and event.button == 1
-                           and menu.clicked_start(event.pos))
-                if start_key or clicked:
+                start = False
+                if event.type == pygame.KEYDOWN and event.key in (pygame.K_SPACE, pygame.K_RETURN):
+                    start = True
+                elif event.type == pygame.KEYDOWN:
+                    menu.handle_key(event.key)        # Arrow keys change the settings.
+                elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                    start = menu.click(event.pos) == "start"
+                if start:
                     rocket, throttle, explosion = new_flight(menu.settings)
                     state = "flying"
             elif event.type == pygame.KEYDOWN:        # Flying or paused.
