@@ -6,9 +6,8 @@ import pygame
 
 from art import draw_rocket
 from effects import Explosion
-from physics import (
-    DT, GRAVITY, ROCKET_HEIGHT, DRY_MASS, MAX_THRUST, PAD_X, PAD_WIDTH, Rocket,
-)
+from hud import draw_readout, draw_result
+from physics import DT, ROCKET_HEIGHT, PAD_X, PAD_WIDTH, Rocket
 
 # --- Settings -------------------------------------------------------------
 WIDTH, HEIGHT = 800, 600     # Window size in pixels.
@@ -19,10 +18,6 @@ SKY_COLOR = (225, 235, 240)  # Colors are (red, green, blue), each 0-255.
 GRID_COLOR = (205, 218, 224)
 GRID_LABEL_COLOR = (120, 135, 142)
 GROUND_COLOR = (90, 100, 105)
-TEXT_COLOR = (30, 40, 45)
-LANDED_COLOR = (20, 120, 80)
-OFF_PAD_COLOR = (170, 110, 20)
-CRASHED_COLOR = (180, 50, 40)
 PAD_COLOR = (40, 50, 55)
 PAD_STRIPE_COLOR = (240, 180, 50)
 
@@ -124,6 +119,11 @@ def main():
                 rocket = Rocket()                     # Restart = a brand-new rocket...
                 throttle = 0.0                        # ...with the engine set to off...
                 explosion = None                      # ...and no explosion.
+            # Z and X jump the throttle straight to full or off: one press, not a held key.
+            elif event.type == pygame.KEYDOWN and event.key == pygame.K_z:
+                throttle = 1.0
+            elif event.type == pygame.KEYDOWN and event.key == pygame.K_x:
+                throttle = 0.0
 
         # Held keys. Events say "W was pressed"; get_pressed() says "W is down now".
         keys = pygame.key.get_pressed()
@@ -165,54 +165,9 @@ def main():
         if explosion is not None:
             explosion.draw(screen, camera, SKY_COLOR)
 
-        # On-screen readout so we can check the physics.
-        weight = (DRY_MASS + rocket.fuel) * GRAVITY
-        clearance = max(0.0, rocket.clearance())
-        lines = [f"time      {rocket.time:5.2f} s",
-                 f"height    {clearance:5.1f} m",
-                 f"speed     {rocket.vy:+6.1f} m/s",
-                 f"to pad    {rocket.pad_offset():+6.1f} m",
-                 f"side spd  {rocket.vx:+6.1f} m/s",
-                 f"tilt      {math.degrees(rocket.tilt()):+6.1f} °",
-                 f"spin      {math.degrees(rocket.spin):+6.1f} °/s",
-                 f"nozzle    {math.degrees(rocket.gimbal):+6.1f} °   (A / D)",
-                 f"throttle  {rocket.throttle:5.0%}   (W / S)",
-                 f"fuel      {rocket.fuel:5.1f} kg",
-                 f"max TWR   {MAX_THRUST / weight:5.2f}"]
-        if rocket.leg_deploy == 0:
-            lines.append("legs      stowed")
-        elif rocket.leg_deploy < 1:
-            lines.append(f"legs      opening {rocket.leg_deploy:.0%}")
-        else:
-            lines.append("legs      open")
-        left, right = ("broken" if broken else "down" if touching else "up"
-                       for touching, broken in zip(rocket.foot_contacts, rocket.legs_broken))
-        lines.append(f"feet      {left} / {right}")
-        if rocket.impact_speed is not None:
-            lines.append(f"impact    {rocket.impact_speed:5.1f} m/s")
-        for i, text in enumerate(lines):
-            screen.blit(font.render(text, True, TEXT_COLOR), (15, 15 + i * 22))
-
-        # The result, centered on screen, once the flight is over.
-        if rocket.status != "flying":
-            # A dictionary looks up the title and color for each outcome.
-            title, color = {"landed": ("LANDED", LANDED_COLOR),
-                            "off_pad": ("LANDED OFF PAD", OFF_PAD_COLOR),
-                            "crashed": ("CRASHED", CRASHED_COLOR)}[rocket.status]
-            message = big_font.render(title, True, color)
-            # Up to two short lines under the title: why, then how to try again.
-            hints = []
-            if rocket.status == "off_pad":
-                missed_by = abs(rocket.pad_offset()) - PAD_WIDTH / 2
-                hints.append(f"Missed the pad by {missed_by:.1f} m")
-            elif rocket.crash_reason:
-                hints.append(rocket.crash_reason.capitalize())
-            hints.append("Press R to restart")
-            # get_rect(center=...) positions an image by its middle instead of its corner.
-            screen.blit(message, message.get_rect(center=(WIDTH / 2, HEIGHT / 3)))
-            for i, text in enumerate(hints):
-                hint = font.render(text, True, TEXT_COLOR)
-                screen.blit(hint, hint.get_rect(center=(WIDTH / 2, HEIGHT / 3 + 45 + i * 24)))
+        # The information on top of everything: readout, then the result once it's over.
+        draw_readout(screen, font, rocket)
+        draw_result(screen, big_font, font, rocket)
 
         pygame.display.flip()                         # Show the finished frame.
 
