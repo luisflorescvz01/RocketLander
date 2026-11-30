@@ -39,12 +39,14 @@ LEG_DAMPING = 670.0          # Damper: N of push per m/s the foot moves into the
 FRICTION = 0.85              # A foot's sideways grip can be at most this fraction of its push.
 GRIP = 310.0                 # N of sideways resistance per m/s a loaded foot slides.
 # After a crash the hull itself can hit the ground: much stiffer than a leg, like metal.
-BODY_STIFFNESS = 24000.0     # N of push per m a body corner is pressed into the ground.
-BODY_DAMPING = 1400.0        # N of push per m/s a body corner moves into the ground.
+# Stiff enough that even a free fall from the start (the legs give out first) only sinks
+# it about 0.2 m into the ground.
+BODY_STIFFNESS = 100000.0    # N of push per m a body corner is pressed into the ground.
+BODY_DAMPING = 4000.0        # N of push per m/s a body corner moves into the ground.
 
 # --- Rules -----------------------------------------------------------------
 SAFE_SPEED = 5.0             # A foot touching down faster than this breaks its leg, m/s.
-EXPLOSION_SPEED = 8.0        # A crash at this speed or faster destroys the rocket, m/s.
+EXPLOSION_SPEED = 8.0        # The body (it holds the fuel) explodes hitting the ground this fast, m/s.
 SAFE_ANGLE = math.radians(15)    # To count as landed, stay within this tilt of upright.
 SETTLE_SPEED = 0.6           # ...moving slower than this, m/s...
 SETTLE_SPIN = math.radians(15)   # ...spinning slower than this...
@@ -71,6 +73,9 @@ class Rocket:
         self.crash_reason = None  # Why the flight counted as a crash, for the player.
         self.crash_speed = None   # How fast the part that crashed hit the ground, m/s.
         self.foot_contacts = [False, False]   # Is each foot [left, right] on the ground?
+        self.legs_broken = [False, False]     # Has each leg given out? Then it holds nothing.
+        self.corner_contacts = [False] * 4    # Is each body corner touching the ground?
+        self.body_impact_speed = None         # Fastest the body has hit the ground so far, m/s.
         self.settle_time = 0.0    # How long it has been resting calmly on both feet, s.
         self.leg_deploy = 0.0     # 0 = legs stowed against the body, 1 = fully open.
         self.throttle = 0.0       # Engine setting, 0.0 (off) to 1.0 (full).
@@ -202,16 +207,24 @@ class Rocket:
         self.x = self.x + self.vx * dt
         self.time = self.time + dt
 
+        # What touched the ground during this small step? Legs can break and the body can
+        # hit while flying, and also afterwards, as the wreck falls onto them.
+        leg_break_speed = self._check_feet()
+        body_hit_speed = self._check_body()
         if self.status == "flying":
-            self._judge(dt)
-        else:
-            # A wreck's outcome can't change, but keep track of which feet touch the ground.
-            self.foot_contacts = [y <= 0 for _, y in self.feet()]
+            if leg_break_speed is not None:
+                self._crash("a leg broke: it touched down too fast", leg_break_speed)
+            elif body_hit_speed is not None:
+                self._crash("the body hit the ground", body_hit_speed)
+            else:
+                self._check_landed(dt)
 
     def _ground_forces(self):
         """The ground's push on each contact point below it: (sideways, upward, torque)."""
         # Each contact point has its own spring stiffness and damping.
-        contacts = [(foot, LEG_STIFFNESS, LEG_DAMPING) for foot in self.feet()]
+        # A broken leg has given out: it can't push anymore, so it isn't a contact at all.
+        contacts = [(foot, LEG_STIFFNESS, LEG_DAMPING)
+                    for foot, broken in zip(self.feet(), self.legs_broken) if not broken]
         if self.status == "crashed":
             # A wreck can lie on its side or nose, so the hull's corners touch the ground too.
             contacts += [(corner, BODY_STIFFNESS, BODY_DAMPING) for corner in self.corners()]
@@ -235,26 +248,45 @@ class Rocket:
             total_torque = total_torque + dy * friction - dx * push
         return total_x, total_y, total_torque
 
-    def _judge(self, dt):
-        """Check the ground rules after moving: broken leg, body impact, or a calm landing."""
-        feet = self.feet()
-        for i, foot in enumerate(feet):
+    def _check_feet(self):
+        """Track which feet touch the ground, and break each leg whose foot hits too fast.
+
+        Returns the speed of the fastest leg that broke during this step, or None.
+        """
+        broke_at = None
+        for i, foot in enumerate(self.feet()):
+            if self.legs_broken[i]:
+                self.foot_contacts[i] = False             # A broken leg stands on nothing.
+                continue
             touching = foot[1] <= 0
-            if touching and not self.foot_contacts[i]:          # This foot just touched down.
+            if touching and not self.foot_contacts[i]:    # This foot just touched down.
                 speed = math.hypot(*self.point_velocity(foot))
                 self.impact_speed = max(self.impact_speed or 0.0, speed)
                 if speed > SAFE_SPEED:
-                    self._crash("a leg broke: it touched down too fast", speed)
-                    return
+                    self.legs_broken[i] = True            # Its damper gives out.
+                    touching = False
+                    broke_at = max(broke_at or 0.0, speed)
             self.foot_contacts[i] = touching
+        return broke_at
 
-        hit = [corner for corner in self.corners() if corner[1] <= 0]
-        if hit:
-            # The fastest-moving corner that touched sets how hard the hull hit.
-            speed = max(math.hypot(*self.point_velocity(corner)) for corner in hit)
-            self._crash("the body hit the ground", speed)
-            return
+    def _check_body(self):
+        """Track which body corners touch the ground, and how hard each one hits it.
 
+        Returns the speed of the fastest corner that newly hit during this step, or None.
+        """
+        hit_at = None
+        for i, corner in enumerate(self.corners()):
+            touching = corner[1] <= 0
+            if touching and not self.corner_contacts[i]:  # This corner just hit the ground.
+                speed = math.hypot(*self.point_velocity(corner))
+                hit_at = max(hit_at or 0.0, speed)
+            self.corner_contacts[i] = touching
+        if hit_at is not None:
+            self.body_impact_speed = max(self.body_impact_speed or 0.0, hit_at)
+        return hit_at
+
+    def _check_landed(self, dt):
+        """Nothing broke or hit this step: count calm time on both feet, and judge a landing."""
         # Landed = resting calmly on both feet for SETTLE_TIME in a row.
         calm = (all(self.foot_contacts)
                 and math.hypot(self.vx, self.vy) <= SETTLE_SPEED
@@ -273,5 +305,9 @@ class Rocket:
         self.throttle = 0.0
 
     def exploded(self):
-        """True if the rocket crashed hard enough to be destroyed."""
-        return self.status == "crashed" and self.crash_speed >= EXPLOSION_SPEED
+        """True once the body, where the fuel is, has hit the ground hard enough to explode.
+
+        Legs breaking don't count: only the body smashing down afterwards does.
+        """
+        return (self.status == "crashed" and self.body_impact_speed is not None
+                and self.body_impact_speed >= EXPLOSION_SPEED)
