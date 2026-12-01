@@ -25,6 +25,7 @@ from stages import BUILTIN_STAGES
 
 RECENT_EPISODES = 100        # Progress reports average over this many latest episodes.
 RUNS_FOLDER = "runs"         # TensorBoard's charts go here, one folder per training run.
+CHECKPOINT_NAME = "{:09d}.zip"   # 000065536.zip: zeros in front, so names sort by steps.
 EVALUATION_SEED = 1000       # Checkpoints are all tested on the same starts, from this seed:
                              # one the training rockets never use, so they're new to the pilot.
 
@@ -106,7 +107,10 @@ class Checkpoints(BaseCallback):
     def _on_step(self):
         return True
 
-    def _on_rollout_end(self):
+    def _on_rollout_start(self):
+        # At the START of a round, the networks have learned from every step so far, so the
+        # step count and the network match. (At the end of a round they don't yet: the
+        # networks only learn from a round after it's flown.)
         if self.num_timesteps >= self.next_check:
             self.next_check = self.next_check + self.every
             self.check()
@@ -115,7 +119,7 @@ class Checkpoints(BaseCallback):
         """Save the network as it is now, then test it. Also called once after training."""
         steps = int(self.num_timesteps)
         (self.folder / "checkpoints").mkdir(parents=True, exist_ok=True)
-        self.model.save(self.folder / "checkpoints" / f"{steps}.zip")
+        self.model.save(self.folder / "checkpoints" / CHECKPOINT_NAME.format(steps))
         report = evaluate(NetworkPilot(self.model), self.stage, self.episodes, EVALUATION_SEED)
         result = {"steps": steps, "landed": report.rate("landed"),
                   "crashed": report.rate("crashed"),
@@ -165,10 +169,12 @@ def train(name, stage, steps, seed=0, envs=8, folder=PILOTS_FOLDER, overwrite=Fa
                 tb_log_name=name)
     seconds = time.perf_counter() - started
     if not checkpoints.results or checkpoints.results[-1]["steps"] != model.num_timesteps:
-        checkpoints.check()          # Always test the final network too.
+        checkpoints.check()          # Always test the final network too...
+        model.logger.dump(int(model.num_timesteps))    # ...and write its charts out.
     best = checkpoints.best()
     if keep == "best":
-        model = PPO.load(target / "checkpoints" / f"{best['steps']}.zip", device="cpu")
+        model = PPO.load(target / "checkpoints" / CHECKPOINT_NAME.format(best["steps"]),
+                         device="cpu")
 
     manifest = {
         "name": name,

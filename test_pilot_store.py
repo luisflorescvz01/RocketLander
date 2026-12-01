@@ -9,6 +9,7 @@ import json
 import numpy as np
 import pytest
 import torch
+from stable_baselines3 import PPO
 
 from evaluate import evaluate, make_pilot
 from pilot_store import PILOT_FORMAT, list_pilots, load_manifest, pilot_folder, save_pilot
@@ -24,7 +25,8 @@ torch.set_num_threads(1)
 def trained(tmp_path_factory):
     """One tiny pilot, trained once and shared by the tests below (training takes seconds)."""
     folder = tmp_path_factory.mktemp("pilots")
-    train("tiny", BUILTIN_STAGES["Gentle"], steps=2048, envs=1, folder=folder, quiet=True)
+    train("tiny", BUILTIN_STAGES["Gentle"], steps=2048, envs=1, folder=folder, quiet=True,
+          test_episodes=2)
     return folder
 
 
@@ -135,3 +137,107 @@ def test_a_pilot_saved_in_an_unknown_format_is_refused(trained, tmp_path):
 def test_built_in_pilots_are_found_by_name_before_saved_ones():
     assert make_pilot("autopilot").name == "autopilot"
     assert make_pilot("random").name == "random"
+
+
+# --- Checkpoints during training -----------------------------------------------------------------
+
+def tiny_run(folder, name="ticks", keep="last"):
+    """Three rounds of 2,048 steps, a checkpoint after each, tested on 2 fixed starts."""
+    train(name, BUILTIN_STAGES["Gentle"], steps=3 * 2048, envs=1, folder=folder, quiet=True,
+          checkpoint_every=2048, test_episodes=2, keep=keep)
+    return load_manifest(name, folder)
+
+
+def parameters(model):
+    return [p.detach().numpy().copy() for p in model.policy.parameters()]
+
+
+@pytest.fixture(scope="module")
+def ticks(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("ticks")
+    return folder, tiny_run(folder)
+
+
+def test_every_checkpoint_is_saved_and_tested(ticks):
+    folder, manifest = ticks
+    steps = [test["steps"] for test in manifest["tests"]]
+    assert steps == [2048, 4096, 6144]
+    files = sorted(path.name for path in (pilot_folder("ticks", folder) / "checkpoints").iterdir())
+    assert files == ["000002048.zip", "000004096.zip", "000006144.zip"]   # In order of steps.
+    for test in manifest["tests"]:
+        assert 0 <= test["landed"] <= 1 and 0 <= test["crashed"] <= 1
+
+
+def test_keep_last_keeps_the_final_network(ticks):
+    folder, manifest = ticks
+    assert manifest["kept"] == manifest["steps"] == 6144
+    final = PPO.load(pilot_folder("ticks", folder) / "checkpoints" / "000006144.zip")
+    kept = TrainedPilot("ticks", folder).model
+    assert all(np.array_equal(a, b) for a, b in zip(parameters(final), parameters(kept)))
+
+
+def test_keep_best_keeps_the_best_tested_checkpoint(tmp_path, monkeypatch):
+    # Make the first checkpoint test best, so "best" and "last" really differ.
+    import train as train_module
+
+    real_check = train_module.Checkpoints.check
+
+    def check(self):
+        real_check(self)
+        self.results[-1]["landed"] = 1.0 if len(self.results) == 1 else 0.0
+
+    monkeypatch.setattr(train_module.Checkpoints, "check", check)
+    manifest = tiny_run(tmp_path, "keeper", keep="best")
+    assert manifest["kept"] == 2048                      # The first checkpoint, not the last.
+    first = PPO.load(pilot_folder("keeper", tmp_path) / "checkpoints" / "000002048.zip")
+    kept = TrainedPilot("keeper", tmp_path).model
+    assert all(np.array_equal(a, b) for a, b in zip(parameters(first), parameters(kept)))
+
+
+def test_the_best_test_has_the_most_landings_then_the_highest_reward():
+    from train import Checkpoints
+
+    checkpoints = Checkpoints(1, None, None, 1)
+    checkpoints.results = [{"steps": 1, "landed": 0.5, "reward": 90.0},
+                           {"steps": 2, "landed": 0.8, "reward": 50.0},
+                           {"steps": 3, "landed": 0.8, "reward": 70.0},
+                           {"steps": 4, "landed": 0.6, "reward": 99.0}]
+    assert checkpoints.best()["steps"] == 3
+
+
+def test_checkpoint_tests_use_the_same_starts_every_time(ticks, tmp_path):
+    # The same network, tested twice by the checkpoint code itself, scores exactly the same.
+    from stable_baselines3.common.logger import configure
+
+    from train import Checkpoints
+
+    folder, manifest = ticks
+    model = TrainedPilot("ticks", folder).model
+    model.set_logger(configure(None, []))           # A logger that writes nowhere.
+    checkpoints = Checkpoints(1, tmp_path, BUILTIN_STAGES["Gentle"], 3, show=False)
+    checkpoints.init_callback(model)                # What training does for every callback.
+    checkpoints.check()
+    checkpoints.check()
+    first, second = checkpoints.results
+    assert first == second
+
+
+def test_an_unknown_keep_is_refused_before_training(tmp_path, monkeypatch):
+    # As with name clashes: "training" fails loudly, so a missing check can't hide (or hang).
+    import train as train_module
+
+    def no_training(*args, **kwargs):
+        raise AssertionError("training started with an unknown keep")
+
+    monkeypatch.setattr(train_module.PPO, "learn", no_training)
+    with pytest.raises(ValueError, match="keep"):
+        train("odd", BUILTIN_STAGES["Gentle"], steps=2048, folder=tmp_path, keep="newest")
+
+
+def test_overwriting_starts_with_a_clean_folder(tmp_path):
+    tiny_run(tmp_path, "again")
+    leftover = pilot_folder("again", tmp_path) / "checkpoints" / "999999999.zip"
+    leftover.write_text("an old checkpoint")
+    train("again", BUILTIN_STAGES["Gentle"], steps=2048, envs=1, folder=tmp_path, quiet=True,
+          checkpoint_every=2048, test_episodes=2, overwrite=True)
+    assert not leftover.exists()
