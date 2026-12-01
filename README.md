@@ -40,7 +40,22 @@ or more, whether straight down or by toppling over after a leg gives out.
 The tests in `test_physics.py` check the physics in `physics.py`: gravity, thrust,
 fuel, the nozzle, steering, the landing legs (opening, holding the weight, giving out),
 crashes and explosions, the start settings and gravity, and that the same inputs always
-give the same flight.
+give the same flight. The tests in `test_env.py` check the AI environment: Gymnasium's own
+checker, what the pilot sees and does, every way an episode can end, and seeding.
+
+## The AI environment
+
+`rocket_env.py` wraps the physics in a [Gymnasium](https://gymnasium.farama.org/)
+environment, the standard interface for reinforcement learning. Each decision the pilot
+sees 13 scaled numbers (position, speeds, tilt, fuel, legs, gravity, ...) and answers with
+a throttle and a nozzle command, held for 3 physics frames. An episode ends on a landing,
+a crash, flying out of bounds, or after 30 s.
+
+Watch a pilot that presses random buttons:
+
+```powershell
+.\.venv\Scripts\python.exe random_pilot.py
+```
 
 ## Files
 
@@ -52,7 +67,10 @@ give the same flight.
 | `hud.py` | The on-screen panels, the result and the controls line. |
 | `menu.py` | The start menu: the start settings and the Start button. |
 | `effects.py` | The explosion. Visual only, and it never affects the physics. |
+| `rocket_env.py` | The Gymnasium environment an AI pilot flies in. |
+| `random_pilot.py` | A pilot that acts at random, to try the environment. |
 | `test_physics.py` | Automated checks for `physics.py`. |
+| `test_env.py` | Automated checks for `rocket_env.py`. |
 
 ## Progress
 
