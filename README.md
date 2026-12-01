@@ -51,10 +51,19 @@ sees 13 scaled numbers (position, speeds, tilt, fuel, legs, gravity, ...) and an
 a throttle and a nozzle command, held for 3 physics frames. An episode ends on a landing,
 a crash, flying out of bounds, or after 30 s.
 
-Watch a pilot that presses random buttons:
+Each episode starts from a stage: fixed values or random ranges for any start setting
+(`stages.py` has Classic, Gentle, Anywhere and Mars). The same seed always gives the same
+series of starts. The environment is registered as `RocketLander-v0`, and can draw itself
+with the game's own drawing code (`render_mode="human"` or `"rgb_array"`).
+
+Try a pilot that presses random buttons, then watch it in a window:
 
 ```powershell
 .\.venv\Scripts\python.exe random_pilot.py
+```
+
+```powershell
+.\.venv\Scripts\python.exe random_pilot.py --watch --stage Anywhere --episodes 5
 ```
 
 ## Files
@@ -62,15 +71,19 @@ Watch a pilot that presses random buttons:
 | File | What it does |
 | --- | --- |
 | `physics.py` | The rocket and its world. No pygame, so it can also run without a window. |
-| `main.py` | The game window: keyboard, camera, grid, pad and on-screen readout. |
+| `main.py` | The game: window, keyboard, game states (menu, flying, paused). |
+| `scene.py` | Draws the world: camera, grid, ground, pad, rocket, explosion. |
 | `art.py` | How the booster is drawn. |
 | `hud.py` | The on-screen panels, the result and the controls line. |
 | `menu.py` | The start menu: the start settings and the Start button. |
+| `fields.py` | Every start setting, defined once: limits, steps and units. |
+| `stages.py` | Stages: named starts with fixed values or random ranges. |
 | `effects.py` | The explosion. Visual only, and it never affects the physics. |
 | `rocket_env.py` | The Gymnasium environment an AI pilot flies in. |
 | `random_pilot.py` | A pilot that acts at random, to try the environment. |
 | `test_physics.py` | Automated checks for `physics.py`. |
 | `test_env.py` | Automated checks for `rocket_env.py`. |
+| `test_stages.py` | Automated checks for `fields.py` and `stages.py`. |
 
 ## Progress
 
