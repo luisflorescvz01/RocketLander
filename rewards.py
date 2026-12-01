@@ -8,6 +8,7 @@ The reward is a sum of named terms, so it can be explained ("+120: landed, +15: 
 and new terms can be added later without touching the environment. No pygame here.
 """
 
+import math
 from dataclasses import dataclass
 
 from physics import PAD_WIDTH, SAFE_SPEED
@@ -29,6 +30,40 @@ class Rewards:
     out_of_bounds: float = -100.0
     # A timeout ends the episode early ("truncated") rather than really ending it, so it
     # gets no reward of its own: the learner knows the flight could have gone on.
+
+    # Shaping: small rewards along the way, for getting closer to a good landing. They come
+    # from a "potential" (see potential() below): how far the rocket is from where we want
+    # it. These weights say how bad each kind of "far" is.
+    shaping_distance: float = 1.0    # Per meter from the pad's center (sideways and up).
+    shaping_speed: float = 2.0       # Per m/s of speed.
+    shaping_tilt: float = 20.0       # Per radian of tilt (about 0.35 per degree).
+    # A small cost for every kg of fuel burned: of two good landings, prefer the thriftier.
+    fuel: float = 0.3
+
+
+def potential(rewards, rocket):
+    """How close the rocket is to a good landing: 0 is perfect, more negative is further away.
+
+    It counts the distance to the pad's center, the speed, and the tilt. The shaping reward
+    for each decision is the CHANGE in this potential: positive when the rocket got closer
+    to a good landing, negative when it got further away.
+
+    Why a change in a potential, and not just "+1 for moving closer"? Because the changes add
+    up to (potential at the end) - (potential at the start), whatever happens in between. So
+    shaping can never be farmed: flying away and coming back, or circling the pad, earns
+    exactly nothing. It guides the pilot without changing what the best landing is.
+    """
+    distance = math.hypot(rocket.pad_offset(), max(0.0, rocket.clearance()))
+    speed = math.hypot(rocket.vx, rocket.vy)
+    tilt = abs(rocket.tilt())
+    return -(rewards.shaping_distance * distance + rewards.shaping_speed * speed
+             + rewards.shaping_tilt * tilt)
+
+
+def step_terms(rewards, potential_before, potential_after, fuel_burned):
+    """The reward terms every decision gets, as {name: value}."""
+    return {"shaping": potential_after - potential_before,
+            "fuel": -rewards.fuel * fuel_burned}
 
 
 def outcome_terms(rewards, rocket, outcome):

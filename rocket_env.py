@@ -11,7 +11,7 @@ import gymnasium as gym
 import numpy as np
 
 from physics import GRAVITY, MAX_GIMBAL, START_FUEL, Rocket, StartSettings
-from rewards import Rewards, outcome_terms
+from rewards import Rewards, outcome_terms, potential, step_terms
 from stages import BUILTIN_STAGES, FixedStart
 
 
@@ -141,6 +141,7 @@ class RocketLanderEnv(gym.Env):
         else:
             settings = self.stage.sample(self.np_random)
         self.rocket = Rocket(settings)
+        self._potential = potential(self.rewards, self.rocket)   # For the first shaping reward.
         if self.render_mode == "human":
             self.render()                # Gymnasium's rule: "human" mode draws by itself.
         return observe(self.rocket, self.feature_names), self._info(None)
@@ -148,6 +149,7 @@ class RocketLanderEnv(gym.Env):
     def step(self, action):
         """Fly one decision. Returns (observation, reward, terminated, truncated, info)."""
         throttle, gimbal_command = to_controls(action)
+        fuel_before = self.rocket.fuel
         for _ in range(DECISION_FRAMES):
             self.rocket.step(throttle, gimbal_command)
             if self.rocket.status != "flying":
@@ -159,7 +161,11 @@ class RocketLanderEnv(gym.Env):
         terminated = outcome in ("landed", "off_pad", "crashed", "out_of_bounds")
         truncated = outcome == "timeout"
         # The reward: a sum of named terms. info keeps them apart, to see where it came from.
-        terms = outcome_terms(self.rewards, self.rocket, outcome)
+        new_potential = potential(self.rewards, self.rocket)
+        terms = step_terms(self.rewards, self._potential, new_potential,
+                           fuel_before - self.rocket.fuel)
+        terms.update(outcome_terms(self.rewards, self.rocket, outcome))
+        self._potential = new_potential
         reward = float(sum(terms.values()))
         if self.render_mode == "human":
             self.render()
