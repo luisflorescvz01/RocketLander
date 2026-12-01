@@ -32,6 +32,7 @@ class EpisodeResult:
     fuel_used: float             # kg.
     touchdown_speed: float       # Fastest a foot hit the ground, m/s (None: never touched).
     pad_offset: float            # Stance center to pad center at the end, m.
+    reward: float                # The episode's total reward (its "return").
 
 
 @dataclass
@@ -64,12 +65,15 @@ def run_episode(env, pilot, seed=None):
     pilot.reset()
     start = env.rocket.settings
     terminated = truncated = False
+    total = 0.0
     while not (terminated or truncated):
         observation, reward, terminated, truncated, info = env.step(pilot.act(observation))
+        total = total + reward
     rocket = env.rocket
     return EpisodeResult(start=start, outcome=info["outcome"], time=rocket.time,
                          fuel_used=start.fuel - rocket.fuel,
-                         touchdown_speed=rocket.impact_speed, pad_offset=rocket.pad_offset())
+                         touchdown_speed=rocket.impact_speed, pad_offset=rocket.pad_offset(),
+                         reward=total)
 
 
 def evaluate(pilot, stage, episodes=100, seed=0, render_mode=None):
@@ -95,6 +99,9 @@ def print_report(report):
         count = report.count(outcome)
         bar = "#" * round(30 * count / total)
         print(f"  {outcome:<14}{count:>5}  {report.rate(outcome):>6.1%}  {bar}")
+    rewards = [result.reward for result in report.results]
+    print(f"  Reward: {report.mean(rewards):+.1f} on average "
+          f"(from {min(rewards):+.1f} to {max(rewards):+.1f})")
     landings = report.landings()
     if landings:
         speed = report.mean(result.touchdown_speed for result in landings)
@@ -115,15 +122,20 @@ def compare(pilot_names, stage_names, episodes=100, seed=0):
 
 
 def print_comparison(reports, pilot_names, stage_names):
-    """A table: one row per pilot, one column per stage, landed % (and crashed %)."""
+    """Two tables: one row per pilot, one column per stage."""
     width = 16
-    print(f"{'landed (crashed)':<16}" + "".join(f"{name:>{width}}" for name in stage_names))
-    for pilot_name in pilot_names:
-        cells = []
-        for stage_name in stage_names:
-            report = reports[(pilot_name, stage_name)]
-            cells.append(f"{report.rate('landed'):.0%} ({report.rate('crashed'):.0%})")
-        print(f"{pilot_name:<16}" + "".join(f"{cell:>{width}}" for cell in cells))
+
+    def table(title, cell):
+        print(f"{title:<16}" + "".join(f"{name:>{width}}" for name in stage_names))
+        for pilot_name in pilot_names:
+            cells = [cell(reports[(pilot_name, stage_name)]) for stage_name in stage_names]
+            print(f"{pilot_name:<16}" + "".join(f"{text:>{width}}" for text in cells))
+
+    table("landed (crashed)",
+          lambda report: f"{report.rate('landed'):.0%} ({report.rate('crashed'):.0%})")
+    print()
+    table("average reward",
+          lambda report: f"{report.mean(result.reward for result in report.results):+.1f}")
 
 
 def parse_arguments():

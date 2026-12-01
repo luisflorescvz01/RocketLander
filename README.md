@@ -93,6 +93,28 @@ Watch it fly, or compare every pilot on every stage in one table:
 | random | 0% (53%) | 0% (66%) | 0% (46%) | 0% (2%) |
 | engine-off | 0% (100%) | 0% (100%) | 0% (100%) | 0% (100%) |
 
+| average reward | Classic | Gentle | Anywhere | Mars |
+| --- | --- | --- | --- | --- |
+| autopilot | +171 | +169 | +195 | +171 |
+| random | -239 | -238 | -215 | -307 |
+| engine-off | -79 | -97 | -92 | -96 |
+
+## Rewards
+
+What a learning pilot gets after each decision (`rewards.py`):
+
+| | Reward |
+| --- | --- |
+| Landed on the pad | +100, plus up to +20 for the center and +20 for a soft touchdown |
+| Landed off the pad | +20 |
+| Crashed, or flew out of bounds | -100 |
+| Every decision | the change in a "potential" (distance to the pad, speed, tilt), minus 0.3 per kg of fuel |
+
+The potential-based shaping guides the pilot toward the pad at every moment, yet its total
+over an episode is always (potential at the end) - (potential at the start), so it can't be
+farmed by going back and forth. `info["reward_terms"]` shows each term separately. From the
+same start, the rewards rank every ending: landed > off pad > timeout > crashed > flew away.
+
 ## Files
 
 | File | What it does |
@@ -110,10 +132,12 @@ Watch it fly, or compare every pilot on every stage in one table:
 | `random_pilot.py` | A pilot that acts at random, to try the environment. |
 | `pilots.py` | Pilots: the shape every pilot has, plus random and the autopilot. |
 | `evaluate.py` | Measures and compares pilots over many seeded episodes. |
+| `rewards.py` | What a learning pilot is rewarded for. |
 | `test_physics.py` | Automated checks for `physics.py`. |
 | `test_env.py` | Automated checks for `rocket_env.py`. |
 | `test_stages.py` | Automated checks for `fields.py` and `stages.py`. |
 | `test_evaluate.py` | Automated checks for `pilots.py` and `evaluate.py`. |
+| `test_rewards.py` | Automated checks that the rewards want what we want. |
 
 ## Progress
 
@@ -122,5 +146,7 @@ Watch it fly, or compare every pilot on every stage in one table:
       physics split from drawing, tests, landing legs with suspension, crashes and
       explosions, the booster's look, legs that open before landing and give out in a
       crash, the on-screen panels, and a start menu with pause.
-- [ ] Phase 2: the RL environment.
+- [x] Phase 2: the RL environment: observations, actions and episodes, stages with random
+      starts, rendering, pilots and a fair evaluation, a hand-written autopilot, and
+      rewards with potential-based shaping.
 - [ ] Phase 3: learning.
