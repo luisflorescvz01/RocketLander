@@ -132,7 +132,20 @@ others (`--compare` includes every saved pilot).
 .\.venv\Scripts\python.exe evaluate.py --pilot RL-01 --stage Gentle --watch --episodes 5
 ```
 
-The `pilots/` folder is kept out of git: each pilot can be trained again from its manifest.
+Every 50,000 steps, training saves a checkpoint (`pilots/<name>/checkpoints/`) and tests it
+on the same 50 fixed starts, so the results can be compared fairly; `pilot.json` lists every
+test. `--keep best` keeps the best-tested checkpoint instead of the final network, since
+training can get worse again near the end.
+
+Training also records charts for TensorBoard in `runs/`: outcomes, reward terms, the
+checkpoint tests and PPO's own numbers. Open them in your browser at http://localhost:6006:
+
+```powershell
+.\.venv\Scripts\python.exe -m tensorboard.main --logdir runs
+```
+
+The `pilots/` and `runs/` folders are kept out of git: each pilot can be trained again from
+its manifest.
 
 ## Files
 

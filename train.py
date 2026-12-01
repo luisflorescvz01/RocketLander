@@ -6,6 +6,7 @@ All options:  .\\.venv\\Scripts\\python.exe train.py --help
 
 import argparse
 import dataclasses
+import shutil
 import time
 from collections import Counter, deque
 from datetime import datetime
@@ -15,40 +16,65 @@ from stable_baselines3 import PPO
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.env_util import make_vec_env
 
-from pilot_store import PILOTS_FOLDER, check_name, pilot_folder, save_pilot
+from evaluate import OUTCOMES, evaluate
+from pilot_store import PILOTS_FOLDER, check_name, load_manifest, pilot_folder, save_pilot
+from pilots import NetworkPilot
 from rewards import Rewards
 from rocket_env import DEFAULT_FEATURES, RocketLanderEnv
 from stages import BUILTIN_STAGES
 
 RECENT_EPISODES = 100        # Progress reports average over this many latest episodes.
+RUNS_FOLDER = "runs"         # TensorBoard's charts go here, one folder per training run.
+CHECKPOINT_NAME = "{:09d}.zip"   # 000065536.zip: zeros in front, so names sort by steps.
+EVALUATION_SEED = 1000       # Checkpoints are all tested on the same starts, from this seed:
+                             # one the training rockets never use, so they're new to the pilot.
 
 
 class Progress(BaseCallback):
-    """Prints how training is going a few times per run.
+    """Follows training: prints a few reports per run, and records charts for TensorBoard.
 
     Stable-Baselines3 calls _on_step() after every step of the parallel rockets, with the
-    latest rewards, "done" flags and info dictionaries in self.locals.
+    latest rewards, "done" flags and info dictionaries in self.locals, and _on_rollout_end()
+    after each round of flying, just before the networks learn from it.
     """
 
-    def __init__(self, total_steps, reports=20):
+    def __init__(self, total_steps, envs, reports=20, show=True):
         super().__init__()
+        self.show = show
         self.every = max(1, total_steps // reports)
         self.next_report = self.every
         self.outcomes = deque(maxlen=RECENT_EPISODES)    # A list that forgets its oldest.
         self.returns = deque(maxlen=RECENT_EPISODES)
+        self.terms = deque(maxlen=RECENT_EPISODES)       # Each episode's reward, by term.
+        self.running = [Counter() for _ in range(envs)]  # Terms so far, one per rocket.
         self.start = time.perf_counter()
 
     def _on_step(self):
-        for done, info in zip(self.locals["dones"], self.locals["infos"]):
+        for rocket, (done, info) in enumerate(zip(self.locals["dones"], self.locals["infos"])):
+            self.running[rocket].update(info["reward_terms"])   # Adds up each term.
             if done:
                 self.outcomes.append(info["outcome"])
                 # make_vec_env wraps each rocket in a Monitor, which adds the episode's
                 # total reward to the info of its last step.
                 self.returns.append(info["episode"]["r"])
-        if self.num_timesteps >= self.next_report:
+                self.terms.append(self.running[rocket])
+                self.running[rocket] = Counter()         # The next episode starts from 0.
+        if self.show and self.num_timesteps >= self.next_report:
             self.next_report = self.next_report + self.every
             self._report()
         return True                  # False would stop the training early.
+
+    def _on_rollout_end(self):
+        """Record this round's numbers. Stable-Baselines3 writes them out with its own
+        (reward, episode length, losses) once the networks have learned from the round."""
+        if not self.outcomes:
+            return
+        counts = Counter(self.outcomes)
+        for outcome in OUTCOMES:
+            self.logger.record(f"outcomes/{outcome}", counts[outcome] / len(self.outcomes))
+        for term in sorted(set().union(*self.terms)):
+            average = sum(episode[term] for episode in self.terms) / len(self.terms)
+            self.logger.record(f"reward_terms/{term}", average)
 
     def _report(self):
         seconds = time.perf_counter() - self.start
@@ -63,20 +89,92 @@ class Progress(BaseCallback):
               f"landed {landed:4.0%}   crashed {crashed:4.0%}")
 
 
-def train(name, stage, steps, seed=0, envs=8, folder=PILOTS_FOLDER, overwrite=False, quiet=False):
-    """Train a new pilot and save it. Returns the folder it was saved in."""
+class Checkpoints(BaseCallback):
+    """Every `every` steps: save the network, and test it fairly with our own evaluate().
+
+    The training numbers are noisy: they come from whatever starts happened to come up, and
+    the pilot still explores with random variation. A checkpoint test flies the pilot's best
+    guess on the same seeded starts every time, so the results can be compared directly.
+    """
+
+    def __init__(self, every, folder, stage, episodes, show=True):
+        super().__init__()
+        self.every, self.folder, self.stage, self.episodes = every, folder, stage, episodes
+        self.show = show
+        self.next_check = every
+        self.results = []            # One {"steps", "landed", "crashed", "reward"} per test.
+
+    def _on_step(self):
+        return True
+
+    def _on_rollout_start(self):
+        # At the START of a round, the networks have learned from every step so far, so the
+        # step count and the network match. (At the end of a round they don't yet: the
+        # networks only learn from a round after it's flown.)
+        if self.num_timesteps >= self.next_check:
+            self.next_check = self.next_check + self.every
+            self.check()
+
+    def check(self):
+        """Save the network as it is now, then test it. Also called once after training."""
+        steps = int(self.num_timesteps)
+        (self.folder / "checkpoints").mkdir(parents=True, exist_ok=True)
+        self.model.save(self.folder / "checkpoints" / CHECKPOINT_NAME.format(steps))
+        report = evaluate(NetworkPilot(self.model), self.stage, self.episodes, EVALUATION_SEED)
+        result = {"steps": steps, "landed": report.rate("landed"),
+                  "crashed": report.rate("crashed"),
+                  "reward": round(report.mean(r.reward for r in report.results), 1)}
+        self.results.append(result)
+        self.logger.record("evaluation/landed", result["landed"])
+        self.logger.record("evaluation/crashed", result["crashed"])
+        self.logger.record("evaluation/reward", result["reward"])
+        if self.show:
+            print(f"{'':>9}  checkpoint test, {self.episodes} fixed starts:   "
+                  f"reward {result['reward']:+7.1f}   landed {result['landed']:4.0%}   "
+                  f"crashed {result['crashed']:4.0%}")
+
+    def best(self):
+        """The best test: most landings, and the highest reward among equals."""
+        return max(self.results, key=lambda result: (result["landed"], result["reward"]))
+
+
+def train(name, stage, steps, seed=0, envs=8, folder=PILOTS_FOLDER, overwrite=False, quiet=False,
+          charts=None, checkpoint_every=50_000, test_episodes=50, keep="last"):
+    """Train a new pilot and save it. Returns the folder it was saved in.
+
+    charts: a folder for TensorBoard charts (like "runs"), or None for no charts.
+    checkpoint_every: save and test the network this often, in steps.
+    keep: "last" keeps the network as it is at the end; "best" keeps the checkpoint that
+    tested best (training can get worse again near the end).
+    """
     check_name(name)
-    if pilot_folder(name, folder).exists() and not overwrite:
-        # Check before training, not after: no one wants to lose an hour to a name clash.
-        raise FileExistsError(f"A pilot called {name!r} already exists (use --overwrite)")
+    target = pilot_folder(name, folder)
+    if target.exists():
+        if not overwrite:
+            # Check before training, not after: no one wants to lose an hour to a name clash.
+            raise FileExistsError(f"A pilot called {name!r} already exists (use --overwrite)")
+        shutil.rmtree(target)        # Asked for: start clean, without the old checkpoints.
+    if keep not in ("last", "best"):
+        raise ValueError(f"keep must be 'last' or 'best', not {keep!r}")
     torch.set_num_threads(1)         # Small networks: one thread is fastest.
 
     # Several rockets fly at once, each with its own seed; PPO learns from all of them.
     env = make_vec_env(lambda: RocketLanderEnv(stage), n_envs=envs, seed=seed)
-    model = PPO("MlpPolicy", env, seed=seed, device="cpu", verbose=0)
+    model = PPO("MlpPolicy", env, seed=seed, device="cpu", verbose=0,
+                tensorboard_log=None if charts is None else str(charts))
     started = time.perf_counter()
-    model.learn(steps, callback=None if quiet else Progress(steps))
+    checkpoints = Checkpoints(checkpoint_every, target, stage, test_episodes, show=not quiet)
+    # tb_log_name: this run's name in TensorBoard (a number is added if it's used already).
+    model.learn(steps, callback=[Progress(steps, envs, show=not quiet), checkpoints],
+                tb_log_name=name)
     seconds = time.perf_counter() - started
+    if not checkpoints.results or checkpoints.results[-1]["steps"] != model.num_timesteps:
+        checkpoints.check()          # Always test the final network too...
+        model.logger.dump(int(model.num_timesteps))    # ...and write its charts out.
+    best = checkpoints.best()
+    if keep == "best":
+        model = PPO.load(target / "checkpoints" / CHECKPOINT_NAME.format(best["steps"]),
+                         device="cpu")
 
     manifest = {
         "name": name,
@@ -87,13 +185,16 @@ def train(name, stage, steps, seed=0, envs=8, folder=PILOTS_FOLDER, overwrite=Fa
         "rewards": dataclasses.asdict(Rewards()),
         # PPO learns in whole rounds (2,048 decisions x the number of rockets), so it can
         # do a little more than asked: record what it really did.
-        "steps": int(model.num_timesteps),
+        "steps": int(checkpoints.results[-1]["steps"]),
         "seed": seed,
         "parallel_rockets": envs,
         "training_seconds": round(seconds, 1),
         "created": datetime.now().isoformat(timespec="seconds"),
+        "tests": checkpoints.results,        # Every checkpoint test, in order.
+        "kept": best["steps"] if keep == "best" else checkpoints.results[-1]["steps"],
     }
-    return save_pilot(model, manifest, folder, overwrite)
+    # The folder already exists (it holds the checkpoints), and was checked at the start.
+    return save_pilot(model, manifest, folder, overwrite=True)
 
 
 def parse_arguments():
@@ -106,6 +207,14 @@ def parse_arguments():
     parser.add_argument("--seed", type=int, default=0, help="the same seed trains the same pilot (0)")
     parser.add_argument("--envs", type=int, default=8, help="rockets flying at once (8)")
     parser.add_argument("--overwrite", action="store_true", help="replace a pilot with this name")
+    parser.add_argument("--checkpoint-every", type=int, default=50_000,
+                        help="save and test the network this often, in steps (50000)")
+    parser.add_argument("--test-episodes", type=int, default=50,
+                        help="fixed starts each checkpoint is tested on (50)")
+    parser.add_argument("--keep", choices=["last", "best"], default="last",
+                        help="keep the final network, or the best-tested checkpoint (last)")
+    parser.add_argument("--no-charts", action="store_true",
+                        help=f"don't record TensorBoard charts in {RUNS_FOLDER}/")
     return parser.parse_args()
 
 
@@ -115,11 +224,20 @@ def main():
           f"{args.envs} rockets at once, seed {args.seed}\n")
     try:
         folder = train(args.name, BUILTIN_STAGES[args.stage], args.steps, args.seed, args.envs,
-                       overwrite=args.overwrite)
+                       overwrite=args.overwrite, charts=None if args.no_charts else RUNS_FOLDER,
+                       checkpoint_every=args.checkpoint_every, test_episodes=args.test_episodes,
+                       keep=args.keep)
     except (FileExistsError, ValueError) as problem:
         # SystemExit with a text prints just that text and stops: no long traceback.
         raise SystemExit(f"Can't train: {problem}")
+    except ImportError:
+        raise SystemExit("Can't record charts: TensorBoard isn't installed. Install it "
+                         "(see requirements.txt), or train with --no-charts.")
     print(f"\nSaved in {folder}")
+    manifest = load_manifest(args.name)
+    best = max(manifest["tests"], key=lambda test: (test["landed"], test["reward"]))
+    print(f"Kept the network from {manifest['kept']:,} steps. Best test: {best['landed']:.0%} "
+          f"landed at {best['steps']:,} steps.")
 
 
 if __name__ == "__main__":
