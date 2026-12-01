@@ -66,6 +66,33 @@ Try a pilot that presses random buttons, then watch it in a window:
 .\.venv\Scripts\python.exe random_pilot.py --watch --stage Anywhere --episodes 5
 ```
 
+## Pilots and evaluation
+
+A pilot is anything that turns an observation into an action (`pilots.py`). There are
+three so far: `random`, `engine-off`, and a hand-written `autopilot` that sees only what an
+AI pilot sees, and lands from every built-in stage. `evaluate.py` measures a pilot over
+many episodes, with the same seeded starts for every pilot so the comparison is fair:
+
+```powershell
+.\.venv\Scripts\python.exe evaluate.py --pilot autopilot --stage Anywhere
+```
+
+Watch it fly, or compare every pilot on every stage in one table:
+
+```powershell
+.\.venv\Scripts\python.exe evaluate.py --pilot autopilot --stage Mars --episodes 5 --watch
+```
+
+```powershell
+.\.venv\Scripts\python.exe evaluate.py --compare
+```
+
+| landed (crashed) | Classic | Gentle | Anywhere | Mars |
+| --- | --- | --- | --- | --- |
+| autopilot | 100% (0%) | 100% (0%) | 99% (0%) | 100% (0%) |
+| random | 0% (53%) | 0% (66%) | 0% (46%) | 0% (2%) |
+| engine-off | 0% (100%) | 0% (100%) | 0% (100%) | 0% (100%) |
+
 ## Files
 
 | File | What it does |
@@ -81,9 +108,12 @@ Try a pilot that presses random buttons, then watch it in a window:
 | `effects.py` | The explosion. Visual only, and it never affects the physics. |
 | `rocket_env.py` | The Gymnasium environment an AI pilot flies in. |
 | `random_pilot.py` | A pilot that acts at random, to try the environment. |
+| `pilots.py` | Pilots: the shape every pilot has, plus random and the autopilot. |
+| `evaluate.py` | Measures and compares pilots over many seeded episodes. |
 | `test_physics.py` | Automated checks for `physics.py`. |
 | `test_env.py` | Automated checks for `rocket_env.py`. |
 | `test_stages.py` | Automated checks for `fields.py` and `stages.py`. |
+| `test_evaluate.py` | Automated checks for `pilots.py` and `evaluate.py`. |
 
 ## Progress
 
