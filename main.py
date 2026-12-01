@@ -14,7 +14,7 @@ from menu import MENU_WIDTH, Menu
 from physics import DT, ROCKET_HEIGHT, PAD_X, PAD_WIDTH, Rocket
 
 # --- Settings -------------------------------------------------------------
-WIDTH, HEIGHT = 800, 600     # Window size in pixels.
+WIDTH, HEIGHT = 1280, 720    # Window size in pixels.
 FPS = 60                     # Frames per second we aim for.
 GROUND_Y = HEIGHT - 60       # Pixel row where the ground starts (y grows downward).
 
@@ -25,7 +25,7 @@ GROUND_COLOR = (90, 100, 105)
 PAD_COLOR = (40, 50, 55)
 PAD_STRIPE_COLOR = (240, 180, 50)
 
-CLOSEST_ZOOM = 20            # The camera never zooms in further than 20 pixels per meter.
+CLOSEST_ZOOM = 30            # The camera never zooms in further than 30 pixels per meter.
 THROTTLE_RATE = 0.5          # How fast W/S move the throttle, per second.
 
 
