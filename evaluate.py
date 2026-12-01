@@ -9,7 +9,8 @@ import argparse
 from dataclasses import dataclass
 
 from physics import StartSettings
-from pilots import Autopilot, EngineOffPilot, RandomPilot
+from pilot_store import list_pilots
+from pilots import Autopilot, EngineOffPilot, RandomPilot, TrainedPilot
 from rocket_env import RocketLanderEnv
 from stages import BUILTIN_STAGES
 
@@ -114,11 +115,22 @@ def print_report(report):
         print("  No landings.")
 
 
+def make_pilot(name):
+    """A built-in pilot by name, or else a trained pilot saved in pilots/<name>/."""
+    if name in PILOTS:
+        return PILOTS[name]()
+    return TrainedPilot(name)
+
+
 def compare(pilot_names, stage_names, episodes=100, seed=0):
     """Every pilot on every stage, on the same starts. Returns {(pilot, stage): Report}."""
-    return {(pilot_name, stage_name): evaluate(PILOTS[pilot_name](), BUILTIN_STAGES[stage_name],
-                                               episodes, seed)
-            for pilot_name in pilot_names for stage_name in stage_names}
+    reports = {}
+    for pilot_name in pilot_names:
+        pilot = make_pilot(pilot_name)           # Loaded once, flown on every stage.
+        for stage_name in stage_names:
+            reports[(pilot_name, stage_name)] = evaluate(pilot, BUILTIN_STAGES[stage_name],
+                                                         episodes, seed)
+    return reports
 
 
 def print_comparison(reports, pilot_names, stage_names):
@@ -140,8 +152,9 @@ def print_comparison(reports, pilot_names, stage_names):
 
 def parse_arguments():
     parser = argparse.ArgumentParser(description="Measure a pilot over many episodes.")
-    parser.add_argument("--pilot", choices=sorted(PILOTS), default="random",
-                        help="which pilot flies (random)")
+    parser.add_argument("--pilot", default="random",
+                        help=f"which pilot flies: {', '.join(sorted(PILOTS))}, "
+                             "or the name of a trained pilot (random)")
     parser.add_argument("--stage", choices=sorted(BUILTIN_STAGES), default="Gentle",
                         help="where episodes start (Gentle)")
     parser.add_argument("--episodes", type=int, default=100, help="how many episodes (100)")
@@ -155,13 +168,16 @@ def parse_arguments():
 def main():
     args = parse_arguments()
     if args.compare:
-        pilot_names, stage_names = list(PILOTS), list(BUILTIN_STAGES)
+        pilot_names, stage_names = list(PILOTS) + list_pilots(), list(BUILTIN_STAGES)
         print(f"{args.episodes} episodes per cell, seed {args.seed}: "
               "the same starts for every pilot.\n")
         reports = compare(pilot_names, stage_names, args.episodes, args.seed)
         print_comparison(reports, pilot_names, stage_names)
         return
-    pilot = PILOTS[args.pilot]()
+    try:
+        pilot = make_pilot(args.pilot)
+    except (FileNotFoundError, ValueError) as problem:
+        raise SystemExit(f"Can't evaluate: {problem}")
     report = evaluate(pilot, BUILTIN_STAGES[args.stage], args.episodes, args.seed,
                       render_mode="human" if args.watch else None)
     print_report(report)
