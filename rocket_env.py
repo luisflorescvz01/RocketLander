@@ -51,6 +51,12 @@ DEFAULT_FEATURES = tuple(FEATURES)       # A new pilot sees all of them, in this
 
 OBSERVATION_LIMIT = 10.0     # Scaled values are clipped to +-this, so they always fit the space.
 
+# --- How an episode runs --------------------------------------------------------------------
+DECISION_FRAMES = 3          # Each action is held for this many physics frames: 20 decisions/s.
+TIME_LIMIT = 30.0            # Simulated seconds before an episode is cut off (truncated).
+MAX_DISTANCE = 80.0          # Flying further than this from the pad, sideways, is out of bounds...
+MAX_HEIGHT = 150.0           # ...and so is climbing higher than this, m.
+
 
 def observe(rocket, feature_names=DEFAULT_FEATURES):
     """The rocket as the pilot sees it: one scaled number per feature, in order."""
@@ -76,7 +82,12 @@ def to_controls(action):
 # --- The environment ----------------------------------------------------------------------
 
 class RocketLanderEnv(gym.Env):
-    """One landing attempt per episode. reset() and step() come in the next part."""
+    """One landing attempt per episode.
+
+    reset() starts an episode; step(action) flies DECISION_FRAMES physics frames with that
+    action. An episode ends when the outcome is decided (landed, off pad, crashed, out of
+    bounds: "terminated") or when time runs out ("truncated").
+    """
 
     def __init__(self, settings=None, feature_names=DEFAULT_FEATURES):
         super().__init__()
@@ -93,3 +104,50 @@ class RocketLanderEnv(gym.Env):
             dtype=np.float32)
         self.action_space = gym.spaces.Box(-1.0, 1.0, shape=(2,), dtype=np.float32)
         self.rocket = Rocket(settings)
+
+    def reset(self, seed=None, options=None):
+        """Start a new episode. Returns (observation, info).
+
+        seed: the same seed always gives the same episode. Gymnasium's reset() creates
+        self.np_random from it: the environment's own random number generator, which random
+        starts will use (next step). options={"settings": StartSettings(...)} overrides the
+        start for this one episode.
+        """
+        super().reset(seed=seed)
+        settings = self.settings
+        if options and "settings" in options:
+            settings = options["settings"]
+        self.rocket = Rocket(settings)
+        return observe(self.rocket, self.feature_names), self._info(None)
+
+    def step(self, action):
+        """Fly one decision. Returns (observation, reward, terminated, truncated, info)."""
+        throttle, gimbal_command = to_controls(action)
+        for _ in range(DECISION_FRAMES):
+            self.rocket.step(throttle, gimbal_command)
+            if self.rocket.status != "flying":
+                break                    # The outcome is decided: no need to keep flying.
+
+        outcome = self._outcome()
+        # terminated: the episode reached a real ending; what happens next no longer matters.
+        # truncated: we just stopped watching; the flight itself could have gone on.
+        terminated = outcome in ("landed", "off_pad", "crashed", "out_of_bounds")
+        truncated = outcome == "timeout"
+        reward = 0.0                     # A placeholder: the rewards are designed in step 20.
+        return (observe(self.rocket, self.feature_names), reward, terminated, truncated,
+                self._info(outcome))
+
+    def _outcome(self):
+        """How the episode ended, or None while it's still going."""
+        rocket = self.rocket
+        if rocket.status != "flying":
+            return rocket.status         # "landed", "off_pad" or "crashed".
+        if abs(rocket.pad_offset()) > MAX_DISTANCE or rocket.clearance() > MAX_HEIGHT:
+            return "out_of_bounds"
+        if rocket.time >= TIME_LIMIT:
+            return "timeout"
+        return None
+
+    def _info(self, outcome):
+        """Extra facts for us, not for the pilot: learning libraries ignore info."""
+        return {"outcome": outcome, "time": self.rocket.time, "fuel": self.rocket.fuel}
