@@ -115,6 +115,25 @@ over an episode is always (potential at the end) - (potential at the start), so 
 farmed by going back and forth. `info["reward_terms"]` shows each term separately. From the
 same start, the rewards rank every ending: landed > off pad > timeout > crashed > flew away.
 
+## Training a pilot
+
+`train.py` trains a pilot with PPO (Stable-Baselines3), with several rockets flying at
+once, and saves it in `pilots/<name>/`: the network in `model.zip`, and a `pilot.json`
+manifest with the stage, steps, seed, rewards and the observation features it sees.
+
+```powershell
+.\.venv\Scripts\python.exe train.py --name RL-01 --stage Gentle --steps 1000000
+```
+
+A saved pilot works anywhere a pilot does: evaluate it, watch it, or compare it with the
+others (`--compare` includes every saved pilot).
+
+```powershell
+.\.venv\Scripts\python.exe evaluate.py --pilot RL-01 --stage Gentle --watch --episodes 5
+```
+
+The `pilots/` folder is kept out of git: each pilot can be trained again from its manifest.
+
 ## Files
 
 | File | What it does |
@@ -133,11 +152,15 @@ same start, the rewards rank every ending: landed > off pad > timeout > crashed 
 | `pilots.py` | Pilots: the shape every pilot has, plus random and the autopilot. |
 | `evaluate.py` | Measures and compares pilots over many seeded episodes. |
 | `rewards.py` | What a learning pilot is rewarded for. |
+| `train.py` | Trains a pilot with PPO and saves it. |
+| `pilot_store.py` | Saves and loads trained pilots: `pilots/<name>/`. |
 | `test_physics.py` | Automated checks for `physics.py`. |
 | `test_env.py` | Automated checks for `rocket_env.py`. |
 | `test_stages.py` | Automated checks for `fields.py` and `stages.py`. |
 | `test_evaluate.py` | Automated checks for `pilots.py` and `evaluate.py`. |
 | `test_rewards.py` | Automated checks that the rewards want what we want. |
+| `test_learning.py` | Checks that Stable-Baselines3 works with the environment. |
+| `test_pilot_store.py` | Automated checks for training, saving and loading pilots. |
 
 ## Progress
 

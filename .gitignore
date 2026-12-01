@@ -11,3 +11,5 @@ __pycache__/
 # Trained models and training logs get large. We will keep them out of git.
 runs/
 *.pt
+# Trained pilots: each one can be trained again from its manifest (stage, seed, steps).
+pilots/

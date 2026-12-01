@@ -10,6 +10,7 @@ import math
 import numpy as np
 
 from physics import DRY_MASS, MAX_GIMBAL, MAX_THRUST, NOZZLE_ARM, ROCKET_HEIGHT, ROCKET_WIDTH
+from pilot_store import PILOTS_FOLDER, load_manifest, pilot_folder
 from rocket_env import DEFAULT_FEATURES, FEATURES
 
 
@@ -49,6 +50,30 @@ class EngineOffPilot(Pilot):
 
     def act(self, observation):
         return np.array([-1.0, 0.0], dtype=np.float32)       # Throttle -1 = off.
+
+
+class TrainedPilot(Pilot):
+    """A pilot trained with train.py, loaded from pilots/<name>/.
+
+    It sees exactly the features listed in its manifest, in that order, even if newer
+    features have been added to the environment since it was trained.
+    """
+
+    def __init__(self, name, folder=PILOTS_FOLDER):
+        # Imported here, not at the top: loading PyTorch takes a few seconds, and pilots that
+        # don't need it (random, autopilot) shouldn't have to wait for it.
+        from stable_baselines3 import PPO
+
+        self.manifest = load_manifest(name, folder)
+        self.name = name
+        self.feature_names = tuple(self.manifest["feature_names"])
+        self.model = PPO.load(pilot_folder(name, folder) / "model.zip", device="cpu")
+
+    def act(self, observation):
+        # deterministic=True: the network's best guess, without the random variation it
+        # used while training to try new things.
+        action, _ = self.model.predict(observation, deterministic=True)
+        return action
 
 
 class Autopilot(Pilot):
