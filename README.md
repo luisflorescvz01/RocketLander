@@ -186,6 +186,19 @@ The new pilot is tested first as it is (how well its Gentle lessons work on Anyw
 its steps keep counting from where the first lesson ended, so its learning curve carries
 on. `pilot.json` lists its `lessons`: each stage it trained on, and the step it ended at.
 
+Step 23 compared both ways on the same 2M-step budget, two seeds each: 1M on Gentle then
+1M on Anywhere (`cur`), against 2M on Anywhere from scratch (`any`):
+
+| Pilot | First 100% (checkpoints) | Final exam on Anywhere |
+| --- | --- | --- |
+| any-s0, any-s1 | 1.1M, 1.3M steps | 100%, 100% |
+| cur-s0, cur-s1 | 1.6M, 1.8M steps | 100%, 98% |
+
+Here the curriculum didn't pay off: Anywhere turned out to be learnable from scratch, so
+starting on Gentle only spent steps. It did start strong (the Gentle pilots already landed
+85% on Anywhere, and never dipped), so continuing a pilot you already have is a cheap way
+to widen it. A curriculum matters more when the hard stage is too hard to learn at all.
+
 ## Files
 
 | File | What it does |
