@@ -157,3 +157,16 @@ def test_a_comparison_flies_every_pilot_on_every_stage_from_the_same_starts():
         starts = [[r.start for r in reports[(pilot, stage)].results]
                   for pilot in ("random", "engine-off")]
         assert starts[0] == starts[1]                   # Same starts for both pilots.
+
+
+# --- Comparing training runs -----------------------------------------------------------------------
+
+def test_a_learning_curve_reads_the_last_checkpoint_before_each_mark():
+    from experiments import landed_by
+
+    manifest = {"tests": [{"steps": 65_536, "landed": 0.0}, {"steps": 114_688, "landed": 0.3},
+                          {"steps": 212_992, "landed": 0.8}]}
+    assert landed_by(manifest, 50_000) is None          # No checkpoint yet.
+    assert landed_by(manifest, 100_000) == 0.0
+    assert landed_by(manifest, 200_000) == 0.3          # 212,992 comes after 200k.
+    assert landed_by(manifest, 300_000) == 0.8

@@ -122,8 +122,12 @@ once, and saves it in `pilots/<name>/`: the network in `model.zip`, and a `pilot
 manifest with the stage, steps, seed, rewards and the observation features it sees.
 
 ```powershell
-.\.venv\Scripts\python.exe train.py --name RL-01 --stage Gentle --steps 1000000
+.\.venv\Scripts\python.exe train.py --name RL-01 --stage Gentle --steps 1000000 --keep best
 ```
+
+By default 12 rockets fly at once, each in its own process (using several CPU cores), and
+PPO updates the network in batches of 256 decisions. Those defaults come from the
+experiments below. `--no-processes`, `--envs` and `--batch-size` change them.
 
 A saved pilot works anywhere a pilot does: evaluate it, watch it, or compare it with the
 others (`--compare` includes every saved pilot).
@@ -147,6 +151,54 @@ checkpoint tests and PPO's own numbers. Open them in your browser at http://loca
 The `pilots/` and `runs/` folders are kept out of git: each pilot can be trained again from
 its manifest.
 
+### Comparing training settings
+
+`experiments.py` compares saved pilots: each one's learning curve (its checkpoint tests,
+every 100k steps) and a final exam on 200 fresh starts that no pilot has seen before.
+
+```powershell
+.\.venv\Scripts\python.exe experiments.py b64-s0 b64-s1 b256-s0 b256-s1
+```
+
+Step 23 trained 1M steps on Gentle with batch sizes 64, 256 and 1,024, two seeds each:
+
+| Batch | Minutes | Final exam (landed) |
+| --- | --- | --- |
+| 64 | 10.1–10.2 | 100%, 100% |
+| 256 | 6.3 | 100%, 100% |
+| 1,024 | 4.8–5.2 | 55%, 78% (unstable) |
+
+Two lessons: the seed alone moved the first 100% by about 600k steps, so compare settings
+over several seeds; and the landing rate can drop sharply mid-training (98% to 28% and back),
+which is why `--keep best` is worth using.
+
+### Lessons: easy stage first (a curriculum)
+
+`--start-from` continues training a saved pilot's network on another stage, under a new
+name; the saved pilot is left as it was. For example, a pilot that lands on Gentle can go
+on to learn Anywhere:
+
+```powershell
+.\.venv\Scripts\python.exe train.py --name cur-s0 --stage Anywhere --steps 1000000 --start-from b256-s0 --keep best
+```
+
+The new pilot is tested first as it is (how well its Gentle lessons work on Anywhere), and
+its steps keep counting from where the first lesson ended, so its learning curve carries
+on. `pilot.json` lists its `lessons`: each stage it trained on, and the step it ended at.
+
+Step 23 compared both ways on the same 2M-step budget, two seeds each: 1M on Gentle then
+1M on Anywhere (`cur`), against 2M on Anywhere from scratch (`any`):
+
+| Pilot | First 100% (checkpoints) | Final exam on Anywhere |
+| --- | --- | --- |
+| any-s0, any-s1 | 1.1M, 1.3M steps | 100%, 100% |
+| cur-s0, cur-s1 | 1.6M, 1.8M steps | 100%, 98% |
+
+Here the curriculum didn't pay off: Anywhere turned out to be learnable from scratch, so
+starting on Gentle only spent steps. It did start strong (the Gentle pilots already landed
+85% on Anywhere, and never dipped), so continuing a pilot you already have is a cheap way
+to widen it. A curriculum matters more when the hard stage is too hard to learn at all.
+
 ## Files
 
 | File | What it does |
@@ -167,6 +219,7 @@ its manifest.
 | `rewards.py` | What a learning pilot is rewarded for. |
 | `train.py` | Trains a pilot with PPO and saves it. |
 | `pilot_store.py` | Saves and loads trained pilots: `pilots/<name>/`. |
+| `experiments.py` | Compares trained pilots: learning curves and a final exam. |
 | `test_physics.py` | Automated checks for `physics.py`. |
 | `test_env.py` | Automated checks for `rocket_env.py`. |
 | `test_stages.py` | Automated checks for `fields.py` and `stages.py`. |
