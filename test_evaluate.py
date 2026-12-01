@@ -4,8 +4,8 @@ import numpy as np
 import pytest
 
 from evaluate import OUTCOMES, Report, evaluate, run_episode
-from physics import StartSettings
-from pilots import EngineOffPilot, Pilot, RandomPilot
+from physics import PAD_WIDTH, SAFE_SPEED, StartSettings
+from pilots import Autopilot, EngineOffPilot, Pilot, RandomPilot
 from rocket_env import RocketLanderEnv
 from stages import BUILTIN_STAGES, FixedStart
 
@@ -115,3 +115,33 @@ def test_landing_averages_only_count_landings():
     env = RocketLanderEnv(FixedStart(StartSettings(x=0, vx=0)))
     report.results.append(run_episode(env, EngineOffPilot(), seed=0))
     assert report.landings() == []                      # A crash isn't a landing.
+
+
+# --- The autopilot ---------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("stage_name", ["Classic", "Gentle", "Anywhere", "Mars"])
+def test_the_autopilot_lands_from_every_builtin_stage(stage_name):
+    report = evaluate(Autopilot(), BUILTIN_STAGES[stage_name], episodes=30, seed=7)
+    assert report.rate("landed") >= 0.95
+    assert report.count("crashed") == 0
+
+
+def test_the_autopilot_touches_down_gently_near_the_pad_center():
+    report = evaluate(Autopilot(), BUILTIN_STAGES["Anywhere"], episodes=30, seed=1)
+    landings = report.landings()
+    assert max(result.touchdown_speed for result in landings) < 0.5 * SAFE_SPEED
+    assert max(abs(result.pad_offset) for result in landings) < 0.5 * PAD_WIDTH / 2
+
+
+def test_the_autopilot_only_needs_what_the_pilot_sees():
+    # It reads nothing from the rocket itself: the same observation gives the same action.
+    env = RocketLanderEnv(BUILTIN_STAGES["Anywhere"])
+    observation, info = env.reset(seed=3)
+    first = Autopilot().act(observation)
+    env.rocket.x = env.rocket.x + 50                 # Change the rocket, not the observation...
+    assert np.array_equal(Autopilot().act(observation), first)   # ...same decision.
+
+
+def test_the_autopilot_beats_the_random_pilot():
+    stage = BUILTIN_STAGES["Gentle"]
+    assert evaluate(Autopilot(), stage, 20).rate("landed") > evaluate(RandomPilot(), stage, 20).rate("landed")

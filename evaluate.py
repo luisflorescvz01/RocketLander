@@ -8,7 +8,7 @@ import argparse
 from dataclasses import dataclass
 
 from physics import StartSettings
-from pilots import EngineOffPilot, RandomPilot
+from pilots import Autopilot, EngineOffPilot, RandomPilot
 from rocket_env import RocketLanderEnv
 from stages import BUILTIN_STAGES
 
@@ -16,6 +16,7 @@ OUTCOMES = ("landed", "off_pad", "crashed", "out_of_bounds", "timeout")   # Best
 
 # Pilots the command line can choose, by name. Each entry builds a fresh pilot.
 PILOTS = {
+    "autopilot": Autopilot,
     "random": lambda: RandomPilot(seed=0),
     "engine-off": EngineOffPilot,
 }
