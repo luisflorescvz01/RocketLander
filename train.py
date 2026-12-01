@@ -50,6 +50,10 @@ class Progress(BaseCallback):
         self.running = [Counter() for _ in range(envs)]  # Terms so far, one per rocket.
         self.start = time.perf_counter()
 
+    def _on_training_start(self):
+        # A pilot that continues training starts with steps already done: count from there.
+        self.next_report = self.num_timesteps + self.every
+
     def _on_step(self):
         for rocket, (done, info) in enumerate(zip(self.locals["dones"], self.locals["infos"])):
             self.running[rocket].update(info["reward_terms"])   # Adds up each term.
@@ -105,6 +109,13 @@ class Checkpoints(BaseCallback):
         self.next_check = every
         self.results = []            # One {"steps", "landed", "crashed", "reward"} per test.
 
+    def _on_training_start(self):
+        self.next_check = self.num_timesteps + self.every
+        if self.num_timesteps > 0:
+            # Continuing a saved pilot: first test it as it is, on the new stage. That's the
+            # starting point the rest of the training is measured against.
+            self.check()
+
     def _on_step(self):
         return True
 
@@ -139,13 +150,25 @@ class Checkpoints(BaseCallback):
         return max(self.results, key=lambda result: (result["landed"], result["reward"]))
 
 
+def lessons(manifest):
+    """The lessons a saved pilot's network learned in, oldest first ([] for no pilot)."""
+    if manifest is None:
+        return []
+    # Pilots saved before lessons were recorded trained on one stage only.
+    return manifest.get("lessons") or [{"stage": manifest["stage"]["name"],
+                                        "steps": manifest["steps"]}]
+
+
 def train(name, stage, steps, seed=0, envs=8, folder=PILOTS_FOLDER, overwrite=False, quiet=False,
           charts=None, checkpoint_every=50_000, test_episodes=50, keep="last", processes=False,
-          ppo=None):
+          ppo=None, start_from=None):
     """Train a new pilot and save it. Returns the folder it was saved in.
 
     processes: fly each rocket in its own process, so several CPU cores share the flying.
     ppo: PPO settings that differ from Stable-Baselines3's defaults, like {"batch_size": 256}.
+    start_from: the name of a saved pilot to start from, instead of a new network. Its
+    network keeps learning on `stage`; the saved pilot itself is left as it was. Training in
+    lessons like this, easy stage first, is called a curriculum.
 
     charts: a folder for TensorBoard charts (like "runs"), or None for no charts.
     checkpoint_every: save and test the network this often, in steps.
@@ -153,6 +176,15 @@ def train(name, stage, steps, seed=0, envs=8, folder=PILOTS_FOLDER, overwrite=Fa
     tested best (training can get worse again near the end).
     """
     check_name(name)
+    parent = None
+    if start_from is not None:
+        if start_from == name:
+            # --overwrite would delete the very pilot we want to start from.
+            raise ValueError("The new pilot needs its own name, not the one it starts from")
+        parent = load_manifest(start_from, folder)   # Fails now if there's no such pilot.
+        if parent["feature_names"] != list(DEFAULT_FEATURES):
+            raise ValueError(f"{start_from!r} sees different features than the environment "
+                             "gives now, so its network can't continue")
     target = pilot_folder(name, folder)
     if target.exists():
         if not overwrite:
@@ -168,13 +200,23 @@ def train(name, stage, steps, seed=0, envs=8, folder=PILOTS_FOLDER, overwrite=Fa
     ppo = dict(ppo or {})
     env = make_vec_env(lambda: RocketLanderEnv(stage), n_envs=envs, seed=seed,
                        vec_env_cls=SubprocVecEnv if processes else DummyVecEnv)
-    model = PPO("MlpPolicy", env, seed=seed, device="cpu", verbose=0,
-                tensorboard_log=None if charts is None else str(charts), **ppo)
+    charts = None if charts is None else str(charts)
+    if parent is None:
+        model = PPO("MlpPolicy", env, seed=seed, device="cpu", verbose=0,
+                    tensorboard_log=charts, **ppo)
+    else:
+        # The saved network, with its settings and step count, now flying the new rockets.
+        # Settings given in `ppo` replace the saved ones.
+        model = PPO.load(pilot_folder(start_from, folder) / "model.zip", env=env, device="cpu",
+                         seed=seed, tensorboard_log=charts, **ppo)
+        ppo = {**parent.get("ppo", {}), **ppo}     # Older pilots didn't record it.
     started = time.perf_counter()
     checkpoints = Checkpoints(checkpoint_every, target, stage, test_episodes, show=not quiet)
     # tb_log_name: this run's name in TensorBoard (a number is added if it's used already).
+    # reset_num_timesteps=False: a continued pilot keeps counting from its saved steps, so
+    # its learning curve carries on where the earlier lesson ended.
     model.learn(steps, callback=[Progress(steps, envs, show=not quiet), checkpoints],
-                tb_log_name=name)
+                tb_log_name=name, reset_num_timesteps=parent is None)
     seconds = time.perf_counter() - started
     env.close()                      # Ends the rockets' processes, if there are any.
     if not checkpoints.results or checkpoints.results[-1]["steps"] != model.num_timesteps:
@@ -203,6 +245,11 @@ def train(name, stage, steps, seed=0, envs=8, folder=PILOTS_FOLDER, overwrite=Fa
         "created": datetime.now().isoformat(timespec="seconds"),
         "tests": checkpoints.results,        # Every checkpoint test, in order.
         "kept": best["steps"] if keep == "best" else checkpoints.results[-1]["steps"],
+        "start_from": start_from,
+        # Every stage this network has trained on, in order, and the step count each lesson
+        # ended at. A pilot trained from scratch has a single lesson.
+        "lessons": lessons(parent) + [{"stage": stage.name,
+                                       "steps": int(checkpoints.results[-1]["steps"])}],
     }
     # The folder already exists (it holds the checkpoints), and was checked at the start.
     return save_pilot(model, manifest, folder, overwrite=True)
@@ -223,7 +270,10 @@ def parse_arguments(argv=None):
     parser.add_argument("--stage", choices=sorted(BUILTIN_STAGES), default="Gentle",
                         help="where training episodes start (Gentle)")
     parser.add_argument("--steps", type=int, default=500_000,
-                        help="how many decisions to learn from, in total (500000)")
+                        help="how many decisions to learn from (500000); with --start-from, "
+                             "this many more")
+    parser.add_argument("--start-from", metavar="PILOT",
+                        help="continue training this saved pilot's network on --stage")
     parser.add_argument("--seed", type=int, default=0, help="the same seed trains the same pilot (0)")
     parser.add_argument("--envs", type=int, default=DEFAULT_ENVS,
                         help=f"rockets flying at once ({DEFAULT_ENVS})")
@@ -252,15 +302,16 @@ def ppo_settings(args):
 def main():
     args = parse_arguments()
     where = "in separate processes" if args.processes else "in one process"
-    print(f"Training {args.name!r} on stage {args.stage!r}: {args.steps:,} steps, "
+    origin = f", starting from {args.start_from!r}" if args.start_from else ""
+    print(f"Training {args.name!r} on stage {args.stage!r}{origin}: {args.steps:,} steps, "
           f"{args.envs} rockets at once {where}, batch {args.batch_size}, seed {args.seed}\n")
     try:
         folder = train(args.name, BUILTIN_STAGES[args.stage], args.steps, args.seed, args.envs,
                        overwrite=args.overwrite, charts=None if args.no_charts else RUNS_FOLDER,
                        checkpoint_every=args.checkpoint_every, test_episodes=args.test_episodes,
                        keep=args.keep, processes=args.processes,
-                       ppo=ppo_settings(args))
-    except (FileExistsError, ValueError) as problem:
+                       ppo=ppo_settings(args), start_from=args.start_from)
+    except (FileExistsError, FileNotFoundError, ValueError) as problem:
         # SystemExit with a text prints just that text and stops: no long traceback.
         raise SystemExit(f"Can't train: {problem}")
     except ImportError:

@@ -16,7 +16,7 @@ from pilot_store import PILOT_FORMAT, list_pilots, load_manifest, pilot_folder, 
 from pilots import TrainedPilot
 from rocket_env import DEFAULT_FEATURES, RocketLanderEnv
 from stages import BUILTIN_STAGES
-from train import parse_arguments, ppo_settings, train
+from train import EVALUATION_SEED, parse_arguments, ppo_settings, train
 
 torch.set_num_threads(1)
 
@@ -271,3 +271,107 @@ def test_the_old_settings_can_still_be_chosen():
                             "--batch-size", "64"])
     assert (args.envs, args.processes) == (8, False)
     assert ppo_settings(args) == {}          # 64 is PPO's own default: nothing to record.
+
+
+# --- Continuing a saved pilot (a curriculum) ---------------------------------------------------
+
+@pytest.fixture(scope="module")
+def lessons(tmp_path_factory):
+    """A tiny pilot trained on Gentle, then a second one continuing from it on Anywhere."""
+    folder = tmp_path_factory.mktemp("lessons")
+    train("first", BUILTIN_STAGES["Gentle"], steps=3 * 2048, envs=1, folder=folder, quiet=True,
+          test_episodes=2, ppo={"batch_size": 128})
+    before = (pilot_folder("first", folder) / "model.zip").read_bytes()
+    train("second", BUILTIN_STAGES["Anywhere"], steps=2 * 2048, envs=1, folder=folder,
+          quiet=True, test_episodes=2, checkpoint_every=2 * 2048, start_from="first")
+    return folder, before
+
+
+def test_a_continued_pilot_starts_with_the_saved_network(lessons):
+    # Its first test, before any new learning, must match the saved pilot flying the new
+    # stage. A fresh network would fly differently and score a different reward.
+    folder, _ = lessons
+    first = load_manifest("first", folder)
+    starting_test = load_manifest("second", folder)["tests"][0]
+    assert starting_test["steps"] == first["steps"]
+    report = evaluate(TrainedPilot("first", folder), BUILTIN_STAGES["Anywhere"], 2,
+                      EVALUATION_SEED)
+    assert starting_test["reward"] == round(report.mean(r.reward for r in report.results), 1)
+
+
+def test_a_continued_pilot_keeps_counting_steps_and_records_its_lessons(lessons):
+    folder, _ = lessons
+    first, second = load_manifest("first", folder), load_manifest("second", folder)
+    assert second["steps"] == first["steps"] + 2 * 2048
+    assert second["start_from"] == "first" and second["stage"]["name"] == "Anywhere"
+    # Tested once at the start, then every checkpoint_every steps counted from there.
+    assert [test["steps"] for test in second["tests"]] == [first["steps"], second["steps"]]
+    assert second["lessons"] == [{"stage": "Gentle", "steps": first["steps"]},
+                                 {"stage": "Anywhere", "steps": second["steps"]}]
+
+
+def test_a_pilot_trained_from_scratch_has_one_lesson(trained):
+    manifest = load_manifest("tiny", trained)
+    assert manifest["start_from"] is None
+    assert manifest["lessons"] == [{"stage": "Gentle", "steps": manifest["steps"]}]
+
+
+def test_a_continued_pilot_keeps_the_saved_ppo_settings(lessons):
+    folder, _ = lessons
+    assert load_manifest("second", folder)["ppo"] == {"batch_size": 128}
+    assert TrainedPilot("second", folder).model.batch_size == 128
+
+
+def test_the_pilot_it_started_from_is_left_as_it_was(lessons):
+    folder, before = lessons
+    assert (pilot_folder("first", folder) / "model.zip").read_bytes() == before
+    assert load_manifest("first", folder)["stage"]["name"] == "Gentle"
+
+
+def test_the_continued_network_really_learned(lessons):
+    folder, _ = lessons
+    first = TrainedPilot("first", folder).model.policy.state_dict()
+    second = TrainedPilot("second", folder).model.policy.state_dict()
+    assert any(not torch.equal(first[key], second[key]) for key in first)
+
+
+def refuse_to_learn(monkeypatch):
+    import train as train_module
+
+    def no_training(*args, **kwargs):
+        raise AssertionError("training started despite the problem")
+
+    monkeypatch.setattr(train_module.PPO, "learn", no_training)
+
+
+def test_starting_from_a_missing_pilot_fails_before_training(tmp_path, monkeypatch):
+    refuse_to_learn(monkeypatch)
+    with pytest.raises(FileNotFoundError):
+        train("next", BUILTIN_STAGES["Anywhere"], steps=2048, envs=1, folder=tmp_path,
+              quiet=True, start_from="nobody")
+
+
+def test_a_pilot_cant_continue_into_its_own_name(lessons, monkeypatch):
+    # With --overwrite, the old folder (the very network to start from) would be deleted.
+    folder, _ = lessons
+    refuse_to_learn(monkeypatch)
+    with pytest.raises(ValueError):
+        train("first", BUILTIN_STAGES["Anywhere"], steps=2048, envs=1, folder=folder,
+              quiet=True, overwrite=True, start_from="first")
+    assert (pilot_folder("first", folder) / "model.zip").exists()
+
+
+def test_a_pilot_that_sees_other_features_cant_continue(lessons, tmp_path, monkeypatch):
+    folder, _ = lessons
+    manifest = load_manifest("first", folder)
+    manifest["name"], manifest["feature_names"] = "older", manifest["feature_names"][:-1]
+    save_pilot(TrainedPilot("first", folder).model, manifest, tmp_path)
+    refuse_to_learn(monkeypatch)
+    with pytest.raises(ValueError):
+        train("next", BUILTIN_STAGES["Anywhere"], steps=2048, envs=1, folder=tmp_path,
+              quiet=True, start_from="older")
+
+
+def test_start_from_on_the_command_line():
+    assert parse_arguments(["--name", "b"]).start_from is None
+    assert parse_arguments(["--name", "b", "--start-from", "a"]).start_from == "a"

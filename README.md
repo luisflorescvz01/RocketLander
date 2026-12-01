@@ -172,6 +172,20 @@ Two lessons: the seed alone moved the first 100% by about 600k steps, so compare
 over several seeds; and the landing rate can drop sharply mid-training (98% to 28% and back),
 which is why `--keep best` is worth using.
 
+### Lessons: easy stage first (a curriculum)
+
+`--start-from` continues training a saved pilot's network on another stage, under a new
+name; the saved pilot is left as it was. For example, a pilot that lands on Gentle can go
+on to learn Anywhere:
+
+```powershell
+.\.venv\Scripts\python.exe train.py --name cur-s0 --stage Anywhere --steps 1000000 --start-from b256-s0 --keep best
+```
+
+The new pilot is tested first as it is (how well its Gentle lessons work on Anywhere), and
+its steps keep counting from where the first lesson ended, so its learning curve carries
+on. `pilot.json` lists its `lessons`: each stage it trained on, and the step it ended at.
+
 ## Files
 
 | File | What it does |
