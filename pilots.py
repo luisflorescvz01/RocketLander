@@ -52,7 +52,26 @@ class EngineOffPilot(Pilot):
         return np.array([-1.0, 0.0], dtype=np.float32)       # Throttle -1 = off.
 
 
-class TrainedPilot(Pilot):
+class NetworkPilot(Pilot):
+    """A pilot flown by a trained network (a Stable-Baselines3 model) already in memory.
+
+    During training it lets us evaluate the network as it is right now; TrainedPilot
+    below loads one from a saved pilot.
+    """
+
+    def __init__(self, model, feature_names=DEFAULT_FEATURES, name="network"):
+        self.model = model
+        self.feature_names = tuple(feature_names)
+        self.name = name
+
+    def act(self, observation):
+        # deterministic=True: the network's best guess, without the random variation it
+        # used while training to try new things.
+        action, _ = self.model.predict(observation, deterministic=True)
+        return action
+
+
+class TrainedPilot(NetworkPilot):
     """A pilot trained with train.py, loaded from pilots/<name>/.
 
     It sees exactly the features listed in its manifest, in that order, even if newer
@@ -65,15 +84,8 @@ class TrainedPilot(Pilot):
         from stable_baselines3 import PPO
 
         self.manifest = load_manifest(name, folder)
-        self.name = name
-        self.feature_names = tuple(self.manifest["feature_names"])
-        self.model = PPO.load(pilot_folder(name, folder) / "model.zip", device="cpu")
-
-    def act(self, observation):
-        # deterministic=True: the network's best guess, without the random variation it
-        # used while training to try new things.
-        action, _ = self.model.predict(observation, deterministic=True)
-        return action
+        model = PPO.load(pilot_folder(name, folder) / "model.zip", device="cpu")
+        super().__init__(model, self.manifest["feature_names"], name)
 
 
 class Autopilot(Pilot):
