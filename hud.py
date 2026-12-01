@@ -7,6 +7,7 @@ import math
 
 import pygame
 
+from fields import signed
 from physics import (
     DRY_MASS, START_FUEL, MAX_THRUST, MAX_GIMBAL, PAD_WIDTH,
     SAFE_SPEED, SAFE_ANGLE, SETTLE_SPIN,
@@ -54,12 +55,6 @@ def draw_hud(screen, fonts, rocket):
     """Flight data on the left, engine and legs on the right."""
     _draw_flight_panel(screen, fonts, rocket, MARGIN, MARGIN)
     _draw_engine_panel(screen, fonts, rocket, screen.get_width() - MARGIN - PANEL_WIDTH, MARGIN)
-
-
-def signed(value, unit):
-    """A number with its sign, one decimal and a unit: +1.2 m/s. Rounding first means a tiny
-    negative number shows as +0.0, not -0.0."""
-    return f"{round(value, 1) + 0.0:+.1f}{unit}"
 
 
 # --- Warning colors: each one turns a value into "fine", "careful" or "danger" ---------
@@ -251,25 +246,39 @@ def wrap(text, font, max_width):
     return lines
 
 
-def draw_result(screen, fonts, rocket):
-    """Once the flight is over: the outcome, why, and how to go on, in a centered panel."""
-    if rocket.status == "flying":
+def draw_result(screen, fonts, rocket, outcome=None, footer="R RESTART  ·  M MENU"):
+    """Once the flight is over: the outcome, why, and how to go on, in a centered panel.
+
+    outcome: how it ended, if decided by someone other than the physics. The AI environment
+    also ends episodes as "out_of_bounds" or "timeout" while the rocket is still flying.
+    None = the rocket's own status. footer: the small line at the bottom.
+    """
+    if outcome is None:
+        outcome = rocket.status
+    if outcome == "flying":
         return
     # A dictionary looks up the title and color for each outcome.
     title, color = {"landed": ("LANDED", LANDED_COLOR),
                     "off_pad": ("LANDED OFF PAD", OFF_PAD_COLOR),
-                    "crashed": ("CRASHED", CRASHED_COLOR)}[rocket.status]
+                    "crashed": ("CRASHED", CRASHED_COLOR),
+                    "out_of_bounds": ("OUT OF BOUNDS", OFF_PAD_COLOR),
+                    "timeout": ("TIME UP", OFF_PAD_COLOR)}[outcome]
     details = []
-    if rocket.status == "landed":
+    if outcome == "landed":
         details.append(f"Touchdown {rocket.impact_speed:.1f} m/s, {rocket.fuel:.1f} kg fuel left")
-    elif rocket.status == "off_pad":
+    elif outcome == "off_pad":
         missed_by = abs(rocket.pad_offset()) - PAD_WIDTH / 2
         details.append(f"Missed the pad by {missed_by:.1f} m")
-    else:
+    elif outcome == "crashed":
         details.append(rocket.crash_reason.capitalize())
         if rocket.exploded():
             details.append(f"The body hit at {rocket.body_impact_speed:.1f} m/s and exploded")
-    message_panel(screen, fonts, title, color, details, "R RESTART  ·  M MENU")
+    elif outcome == "out_of_bounds":
+        details.append(f"Flew off to {abs(rocket.pad_offset()):.0f} m from the pad, "
+                       f"{max(0.0, rocket.clearance()):.0f} m up")
+    else:
+        details.append(f"Still flying after {rocket.time:.0f} s")
+    message_panel(screen, fonts, title, color, details, footer)
 
 
 def draw_paused(screen, fonts):

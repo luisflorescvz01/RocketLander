@@ -1,112 +1,19 @@
 """RocketLander: fly the rocket with the keyboard. Physics lives in physics.py."""
 
-import math
-
 import pygame
 
-from art import draw_rocket
 from effects import Explosion
 from hud import (
     FLIGHT_CONTROLS, MENU_CONTROLS, PANELS_BOTTOM, draw_controls, draw_hud, draw_paused,
     draw_result, load_fonts,
 )
 from menu import MENU_WIDTH, Menu
-from physics import DT, ROCKET_HEIGHT, PAD_X, PAD_WIDTH, Rocket
+from physics import DT, Rocket
+from scene import GROUND_Y, HEIGHT, WIDTH, Camera, draw_scene
 
 # --- Settings -------------------------------------------------------------
-WIDTH, HEIGHT = 1280, 720    # Window size in pixels.
 FPS = 60                     # Frames per second we aim for.
-GROUND_Y = HEIGHT - 60       # Pixel row where the ground starts (y grows downward).
-
-SKY_COLOR = (225, 235, 240)  # Colors are (red, green, blue), each 0-255.
-GRID_COLOR = (205, 218, 224)
-GRID_LABEL_COLOR = (120, 135, 142)
-GROUND_COLOR = (90, 100, 105)
-PAD_COLOR = (40, 50, 55)
-PAD_STRIPE_COLOR = (240, 180, 50)
-
-CLOSEST_ZOOM = 30            # The camera never zooms in further than 30 pixels per meter.
 THROTTLE_RATE = 0.5          # How fast W/S move the throttle, per second.
-
-
-class Camera:
-    """Decides which part of the world is on screen, and at what zoom."""
-
-    def __init__(self):
-        self.center_x = 0.0               # World x shown in the middle of the view, m.
-        self.scale = CLOSEST_ZOOM         # Pixels per meter.
-        self.view_left = 0                # Pixels on the left kept free (behind the menu).
-
-    def follow(self, rocket, view_left=0):
-        """Frame the pad and the rocket (with a margin), as close as CLOSEST_ZOOM allows.
-
-        High up, fitting the height keeps the view zoomed out. As the rocket comes down
-        that limit relaxes, so the camera zooms in smoothly for the landing.
-        view_left: pixels on the left to keep clear, so the menu doesn't hide the rocket.
-        """
-        self.view_left = view_left
-        margin = ROCKET_HEIGHT
-        left = min(PAD_X - PAD_WIDTH / 2, rocket.x - margin)
-        right = max(PAD_X + PAD_WIDTH / 2, rocket.x + margin)
-        top = rocket.y + margin                    # Highest point that must be visible, m.
-        fit_width = (WIDTH - view_left) * 0.9 / (right - left)   # Fit the width, 5% each side.
-        fit_height = (GROUND_Y - 20) / top         # Zoom that fits the height, 20 px from the top.
-        self.scale = min(CLOSEST_ZOOM, fit_width, fit_height)
-        self.center_x = (left + right) / 2
-
-    def view_center(self):
-        """The pixel column in the middle of the view (the part not kept free)."""
-        return self.view_left + (WIDTH - self.view_left) / 2
-
-    def to_screen_x(self, x_m):
-        """Convert a sideways position in meters to a pixel column."""
-        return self.view_center() + (x_m - self.center_x) * self.scale
-
-    def to_screen_y(self, height_m):
-        """Convert a height in meters (up = +) to a pixel row (down = +)."""
-        return GROUND_Y - height_m * self.scale
-
-    def to_screen(self, point):
-        """Convert a world point (x, y) in meters to a pixel position."""
-        return (self.to_screen_x(point[0]), self.to_screen_y(point[1]))
-
-    def to_world_x(self, x_px):
-        """The opposite of to_screen_x: which world x (m) is at this pixel column."""
-        return self.center_x + (x_px - self.view_center()) / self.scale
-
-
-def grid_spacing(scale, min_pixels=50):
-    """The smallest round distance (1, 2, 5, 10, 20, 50, ... m) at least min_pixels apart."""
-    spacing = 1
-    while True:
-        for step in (1, 2, 5):
-            if step * spacing * scale >= min_pixels:
-                return step * spacing
-        spacing = spacing * 10
-
-
-def draw_grid(screen, camera, font, labels_below=0):
-    """Light lines at round distances, placed in world meters so they move with the camera.
-
-    Height labels are only drawn below the pixel row labels_below, so they don't show
-    through a panel in the top-right corner.
-    """
-    spacing = grid_spacing(camera.scale)
-    # Vertical lines: every multiple of spacing between the window's left and right edges.
-    first = math.floor(camera.to_world_x(0) / spacing)
-    last = math.ceil(camera.to_world_x(WIDTH) / spacing)
-    for i in range(first, last + 1):
-        x = camera.to_screen_x(i * spacing)
-        pygame.draw.line(screen, GRID_COLOR, (x, 0), (x, GROUND_Y))
-    # Horizontal lines: every multiple of spacing above the ground, labeled on the right.
-    height = spacing
-    while camera.to_screen_y(height) > 0:
-        y = camera.to_screen_y(height)
-        pygame.draw.line(screen, GRID_COLOR, (0, y), (WIDTH, y))
-        if y > labels_below:
-            label = font.render(f"{height} m", True, GRID_LABEL_COLOR)
-            screen.blit(label, label.get_rect(bottomright=(WIDTH - 6, y - 2)))
-        height = height + spacing
 
 
 def new_flight(settings):
@@ -191,25 +98,9 @@ def main():
         # 3. Draw: paint everything again, back to front.
         # Choose this frame's view first. In the menu, keep the rocket clear of the panel.
         camera.follow(rocket, MENU_WIDTH if state == "menu" else 0)
-        screen.fill(SKY_COLOR)
-        # Behind everything else. During a flight, keep the labels clear of the HUD panels.
-        draw_grid(screen, camera, small_font, 0 if state == "menu" else PANELS_BOTTOM)
-        pygame.draw.rect(screen, GROUND_COLOR, (0, GROUND_Y, WIDTH, HEIGHT - GROUND_Y))
-
-        # The pad: a dark slab on the ground with yellow stripes, one per 2 m.
-        pad_left = camera.to_screen_x(PAD_X - PAD_WIDTH / 2)
-        pad_width_px = PAD_WIDTH * camera.scale
-        pygame.draw.rect(screen, PAD_COLOR, (pad_left, GROUND_Y, pad_width_px, 8))
-        stripes = int(PAD_WIDTH / 2)
-        for i in range(stripes):
-            x = pad_left + (i + 0.25) * pad_width_px / stripes
-            pygame.draw.rect(screen, PAD_STRIPE_COLOR, (x, GROUND_Y + 2, pad_width_px / stripes / 2, 4))
-
-        draw_rocket(screen, camera, rocket)
-
-        # Fire and smoke go on top of the wreck.
-        if explosion is not None:
-            explosion.draw(screen, camera, SKY_COLOR)
+        # The world. During a flight, keep the grid labels clear of the HUD panels.
+        draw_scene(screen, camera, rocket, explosion, small_font,
+                   0 if state == "menu" else PANELS_BOTTOM)
 
         # The information on top of everything, depending on the state.
         if state == "menu":
