@@ -11,6 +11,7 @@ import gymnasium as gym
 import numpy as np
 
 from physics import GRAVITY, MAX_GIMBAL, START_FUEL, Rocket, StartSettings
+from rewards import Rewards, outcome_terms
 from stages import BUILTIN_STAGES, FixedStart
 
 
@@ -93,14 +94,17 @@ class RocketLanderEnv(gym.Env):
     (always exactly that start, even outside the menu's limits), or None for the classic start.
     render_mode: None (draw nothing: the fastest, for training), "human" (a window that
     shows every decision in real time) or "rgb_array" (render() returns a picture).
+    rewards: what each result is worth (see rewards.py); None for the standard Rewards().
     """
 
     # Gymnasium reads this: which render modes exist, and the speed of "human" playback.
     # 20 decisions per second of simulated time = real time.
     metadata = {"render_modes": ["human", "rgb_array"], "render_fps": 20}
 
-    def __init__(self, stage=None, feature_names=DEFAULT_FEATURES, render_mode=None):
+    def __init__(self, stage=None, feature_names=DEFAULT_FEATURES, render_mode=None,
+                 rewards=None):
         super().__init__()
+        self.rewards = rewards if rewards is not None else Rewards()
         if render_mode is not None and render_mode not in self.metadata["render_modes"]:
             raise ValueError(f"Unknown render mode: {render_mode!r}")
         self.render_mode = render_mode
@@ -154,11 +158,14 @@ class RocketLanderEnv(gym.Env):
         # truncated: we just stopped watching; the flight itself could have gone on.
         terminated = outcome in ("landed", "off_pad", "crashed", "out_of_bounds")
         truncated = outcome == "timeout"
-        reward = 0.0                     # A placeholder: the rewards are designed in step 20.
+        # The reward: a sum of named terms. info keeps them apart, to see where it came from.
+        terms = outcome_terms(self.rewards, self.rocket, outcome)
+        reward = float(sum(terms.values()))
         if self.render_mode == "human":
             self.render()
-        return (observe(self.rocket, self.feature_names), reward, terminated, truncated,
-                self._info(outcome))
+        info = self._info(outcome)
+        info["reward_terms"] = terms
+        return observe(self.rocket, self.feature_names), reward, terminated, truncated, info
 
     def render(self):
         """Draw the current moment with the game's own drawing code.
