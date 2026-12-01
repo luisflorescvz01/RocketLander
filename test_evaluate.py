@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from evaluate import OUTCOMES, Report, evaluate, run_episode
+from evaluate import OUTCOMES, Report, compare, evaluate, run_episode
 from physics import PAD_WIDTH, SAFE_SPEED, StartSettings
 from pilots import Autopilot, EngineOffPilot, Pilot, RandomPilot
 from rocket_env import RocketLanderEnv
@@ -145,3 +145,15 @@ def test_the_autopilot_only_needs_what_the_pilot_sees():
 def test_the_autopilot_beats_the_random_pilot():
     stage = BUILTIN_STAGES["Gentle"]
     assert evaluate(Autopilot(), stage, 20).rate("landed") > evaluate(RandomPilot(), stage, 20).rate("landed")
+
+
+# --- Comparing pilots -----------------------------------------------------------------------------
+
+def test_a_comparison_flies_every_pilot_on_every_stage_from_the_same_starts():
+    reports = compare(["random", "engine-off"], ["Gentle", "Mars"], episodes=5, seed=2)
+    assert set(reports) == {("random", "Gentle"), ("random", "Mars"),
+                            ("engine-off", "Gentle"), ("engine-off", "Mars")}
+    for stage in ("Gentle", "Mars"):
+        starts = [[r.start for r in reports[(pilot, stage)].results]
+                  for pilot in ("random", "engine-off")]
+        assert starts[0] == starts[1]                   # Same starts for both pilots.

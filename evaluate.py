@@ -1,6 +1,7 @@
 """Measure a pilot fairly: many episodes from a stage, the same starts for every pilot.
 
 Run it with:  .\\.venv\\Scripts\\python.exe evaluate.py --pilot random --stage Gentle
+Compare all:  .\\.venv\\Scripts\\python.exe evaluate.py --compare
 All options:  .\\.venv\\Scripts\\python.exe evaluate.py --help
 """
 
@@ -106,6 +107,25 @@ def print_report(report):
         print("  No landings.")
 
 
+def compare(pilot_names, stage_names, episodes=100, seed=0):
+    """Every pilot on every stage, on the same starts. Returns {(pilot, stage): Report}."""
+    return {(pilot_name, stage_name): evaluate(PILOTS[pilot_name](), BUILTIN_STAGES[stage_name],
+                                               episodes, seed)
+            for pilot_name in pilot_names for stage_name in stage_names}
+
+
+def print_comparison(reports, pilot_names, stage_names):
+    """A table: one row per pilot, one column per stage, landed % (and crashed %)."""
+    width = 16
+    print(f"{'landed (crashed)':<16}" + "".join(f"{name:>{width}}" for name in stage_names))
+    for pilot_name in pilot_names:
+        cells = []
+        for stage_name in stage_names:
+            report = reports[(pilot_name, stage_name)]
+            cells.append(f"{report.rate('landed'):.0%} ({report.rate('crashed'):.0%})")
+        print(f"{pilot_name:<16}" + "".join(f"{cell:>{width}}" for cell in cells))
+
+
 def parse_arguments():
     parser = argparse.ArgumentParser(description="Measure a pilot over many episodes.")
     parser.add_argument("--pilot", choices=sorted(PILOTS), default="random",
@@ -115,11 +135,20 @@ def parse_arguments():
     parser.add_argument("--episodes", type=int, default=100, help="how many episodes (100)")
     parser.add_argument("--seed", type=int, default=0, help="which series of starts (0)")
     parser.add_argument("--watch", action="store_true", help="show the flights in a window")
+    parser.add_argument("--compare", action="store_true",
+                        help="every pilot on every stage, in one table")
     return parser.parse_args()
 
 
 def main():
     args = parse_arguments()
+    if args.compare:
+        pilot_names, stage_names = list(PILOTS), list(BUILTIN_STAGES)
+        print(f"{args.episodes} episodes per cell, seed {args.seed}: "
+              "the same starts for every pilot.\n")
+        reports = compare(pilot_names, stage_names, args.episodes, args.seed)
+        print_comparison(reports, pilot_names, stage_names)
+        return
     pilot = PILOTS[args.pilot]()
     report = evaluate(pilot, BUILTIN_STAGES[args.stage], args.episodes, args.seed,
                       render_mode="human" if args.watch else None)
