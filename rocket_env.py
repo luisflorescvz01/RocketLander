@@ -10,7 +10,8 @@ from typing import Callable
 import gymnasium as gym
 import numpy as np
 
-from physics import GRAVITY, MAX_GIMBAL, START_FUEL, Rocket
+from physics import GRAVITY, MAX_GIMBAL, START_FUEL, Rocket, StartSettings
+from stages import BUILTIN_STAGES, FixedStart
 
 
 # --- What the pilot sees ------------------------------------------------------------------
@@ -84,14 +85,21 @@ def to_controls(action):
 class RocketLanderEnv(gym.Env):
     """One landing attempt per episode.
 
-    reset() starts an episode; step(action) flies DECISION_FRAMES physics frames with that
-    action. An episode ends when the outcome is decided (landed, off pad, crashed, out of
-    bounds: "terminated") or when time runs out ("truncated").
+    reset() starts an episode from the stage; step(action) flies DECISION_FRAMES physics
+    frames with that action. An episode ends when the outcome is decided (landed, off pad,
+    crashed, out of bounds: "terminated") or when time runs out ("truncated").
+
+    stage: where episodes start. A Stage (fixed values and random ranges), a StartSettings
+    (always exactly that start, even outside the menu's limits), or None for the classic start.
     """
 
-    def __init__(self, settings=None, feature_names=DEFAULT_FEATURES):
+    def __init__(self, stage=None, feature_names=DEFAULT_FEATURES):
         super().__init__()
-        self.settings = settings                  # StartSettings; None = the defaults.
+        if stage is None:
+            stage = BUILTIN_STAGES["Classic"]
+        elif isinstance(stage, StartSettings):
+            stage = FixedStart(stage)
+        self.stage = stage
         self.feature_names = tuple(feature_names)
         unknown = [name for name in self.feature_names if name not in FEATURES]
         if unknown:
@@ -103,20 +111,21 @@ class RocketLanderEnv(gym.Env):
             -OBSERVATION_LIMIT, OBSERVATION_LIMIT, shape=(len(self.feature_names),),
             dtype=np.float32)
         self.action_space = gym.spaces.Box(-1.0, 1.0, shape=(2,), dtype=np.float32)
-        self.rocket = Rocket(settings)
+        self.rocket = Rocket()                    # A real start comes with reset().
 
     def reset(self, seed=None, options=None):
         """Start a new episode. Returns (observation, info).
 
-        seed: the same seed always gives the same episode. Gymnasium's reset() creates
-        self.np_random from it: the environment's own random number generator, which random
-        starts will use (next step). options={"settings": StartSettings(...)} overrides the
-        start for this one episode.
+        seed: Gymnasium's reset() uses it to create self.np_random, the environment's own
+        random number generator. The stage draws each start from it, so the same seed always
+        gives the same series of starts. Without a seed, the generator just keeps going.
+        options={"settings": StartSettings(...)} overrides the start for this one episode.
         """
         super().reset(seed=seed)
-        settings = self.settings
         if options and "settings" in options:
             settings = options["settings"]
+        else:
+            settings = self.stage.sample(self.np_random)
         self.rocket = Rocket(settings)
         return observe(self.rocket, self.feature_names), self._info(None)
 

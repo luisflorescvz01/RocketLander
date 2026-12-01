@@ -4,9 +4,10 @@ import dataclasses
 
 import pygame
 
+from fields import FIELDS, GRAVITY_PRESETS
 from hud import (
     MARGIN, PANEL_WIDTH, PADDING, ROW_HEIGHT, DANGER_COLOR, GOOD_COLOR, HEADER_COLOR,
-    LABEL_COLOR, VALUE_COLOR, header, panel, row, signed,
+    LABEL_COLOR, VALUE_COLOR, header, panel, row,
 )
 from physics import DRY_MASS, MAX_THRUST, StartSettings
 
@@ -19,37 +20,6 @@ SMALL_BUTTON_COLOR = (226, 233, 237)         # Arrows, presets and Reset.
 SMALL_BUTTON_HOVER_COLOR = (205, 216, 222)
 ARROW_SIZE = 18                              # The ‹ and › buttons, pixels.
 VALUE_WIDTH = 92                             # Room for the value between them.
-
-
-@dataclasses.dataclass
-class Field:
-    """One changeable start setting: which one, how it's shown, and its limits."""
-    name: str            # The StartSettings attribute it changes, like "height".
-    label: str           # What the menu calls it.
-    low: float           # Smallest allowed value.
-    high: float          # Largest allowed value.
-    step: float          # How much one press changes it.
-    unit: str
-    decimals: int = 0    # Decimals shown, for values without a sign.
-    has_sign: bool = False   # Show "+" or "-": for directions, like left / right.
-
-    def show(self, value):
-        """The value as the menu shows it, with its unit."""
-        if self.has_sign:
-            return signed(value, self.unit)
-        return f"{value:.{self.decimals}f}{self.unit}"
-
-
-FIELDS = [
-    Field("height", "Altitude", 10, 100, 5, " m"),
-    Field("x", "From pad", -40, 40, 1, " m", has_sign=True),
-    Field("vy", "Vertical", -20, 10, 1, " m/s", has_sign=True),
-    Field("vx", "Sideways", -10, 10, 0.5, " m/s", has_sign=True),
-    Field("angle", "Tilt", -30, 30, 1, "°", has_sign=True),
-    Field("fuel", "Fuel", 5, 30, 1, " kg"),
-    Field("gravity", "Gravity", 1.0, 15.0, 0.25, " m/s²", decimals=2),
-]
-GRAVITY_PRESETS = [("Moon", 1.62), ("Mars", 3.71), ("Earth", 9.81)]
 
 
 class Menu:

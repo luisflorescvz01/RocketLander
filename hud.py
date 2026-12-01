@@ -7,6 +7,7 @@ import math
 
 import pygame
 
+from fields import signed
 from physics import (
     DRY_MASS, START_FUEL, MAX_THRUST, MAX_GIMBAL, PAD_WIDTH,
     SAFE_SPEED, SAFE_ANGLE, SETTLE_SPIN,
@@ -54,12 +55,6 @@ def draw_hud(screen, fonts, rocket):
     """Flight data on the left, engine and legs on the right."""
     _draw_flight_panel(screen, fonts, rocket, MARGIN, MARGIN)
     _draw_engine_panel(screen, fonts, rocket, screen.get_width() - MARGIN - PANEL_WIDTH, MARGIN)
-
-
-def signed(value, unit):
-    """A number with its sign, one decimal and a unit: +1.2 m/s. Rounding first means a tiny
-    negative number shows as +0.0, not -0.0."""
-    return f"{round(value, 1) + 0.0:+.1f}{unit}"
 
 
 # --- Warning colors: each one turns a value into "fine", "careful" or "danger" ---------
