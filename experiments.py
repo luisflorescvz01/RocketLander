@@ -5,14 +5,17 @@ All options:  .\\.venv\\Scripts\\python.exe experiments.py --help
 
 It reads each pilot's checkpoint tests from its manifest (the learning curve), then gives
 every pilot the same final exam: many fresh starts it has never seen, all from one seed.
+With --every-stage, it also flies every pilot on every built-in stage, to see how far its
+skills carry beyond the stages it trained on (generalization).
 """
 
 import argparse
 
-from evaluate import evaluate
+from evaluate import compare, evaluate
 from pilot_store import load_manifest
 from pilots import TrainedPilot
-from stages import Stage
+from stages import BUILTIN_STAGES, Stage
+from train import lessons
 
 EXAM_SEED = 2000             # Neither training (0, 1, ...) nor checkpoint tests (1000) use it.
 
@@ -53,11 +56,36 @@ def final_exam(names, episodes):
               f"{reward:>+9.1f}" + (f"{touchdown:>9.1f} m/s{fuel:>5.1f} kg" if landings else ""))
 
 
+def trained_stages(manifest):
+    """The names of every stage a pilot's network trained on, in any of its lessons."""
+    return {lesson["stage"] for lesson in lessons(manifest)}
+
+
+def stage_cell(landed, trained):
+    """One table cell: the landing rate, starred on a stage the pilot trained on."""
+    return f"{landed:.0%}" + ("*" if trained else " ")
+
+
+def every_stage(names, episodes):
+    """Print each pilot's landing rate on every built-in stage, on the exam's starts."""
+    stage_names = list(BUILTIN_STAGES)
+    reports = compare(names, stage_names, episodes, EXAM_SEED)
+    print(f"\n{'landed, every stage':<22}" + "".join(f"{name:>9} " for name in stage_names))
+    for name in names:
+        trained = trained_stages(load_manifest(name))
+        cells = [stage_cell(reports[(name, stage)].rate("landed"), stage in trained)
+                 for stage in stage_names]
+        print(f"{name:<22}" + "".join(f"{cell:>10}" for cell in cells))
+    print(f"{'':<22}* a stage the pilot trained on")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Compare trained pilots.")
     parser.add_argument("names", nargs="+", help="the pilots to compare")
     parser.add_argument("--episodes", type=int, default=200,
                         help="fresh starts in the final exam (200)")
+    parser.add_argument("--every-stage", action="store_true",
+                        help="also fly every pilot on every built-in stage")
     args = parser.parse_args()
     last = max(load_manifest(name)["steps"] for name in args.names)
     # Every 100k steps, then the very end (PPO's whole rounds can go a little past the goal).
@@ -66,6 +94,8 @@ def main():
         marks.append(last)
     learning_curves(args.names, marks)
     final_exam(args.names, args.episodes)
+    if args.every_stage:
+        every_stage(args.names, args.episodes)
 
 
 if __name__ == "__main__":

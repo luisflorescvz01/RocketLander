@@ -119,8 +119,10 @@ def test_landing_averages_only_count_landings():
 
 # --- The autopilot ---------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("stage_name", ["Classic", "Gentle", "Anywhere", "Mars"])
+@pytest.mark.parametrize("stage_name", sorted(BUILTIN_STAGES))
 def test_the_autopilot_lands_from_every_builtin_stage(stage_name):
+    # The autopilot proves every stage can be solved, by a pilot that only sees what a
+    # trained pilot sees.
     report = evaluate(Autopilot(), BUILTIN_STAGES[stage_name], episodes=30, seed=7)
     assert report.rate("landed") >= 0.95
     assert report.count("crashed") == 0
@@ -170,3 +172,39 @@ def test_a_learning_curve_reads_the_last_checkpoint_before_each_mark():
     assert landed_by(manifest, 100_000) == 0.0
     assert landed_by(manifest, 200_000) == 0.3          # 212,992 comes after 200k.
     assert landed_by(manifest, 300_000) == 0.8
+
+
+def test_the_stages_a_pilot_trained_on_include_every_lesson():
+    from experiments import trained_stages
+
+    # A pilot saved before lessons were recorded: only its own stage.
+    assert trained_stages({"stage": {"name": "Gentle"}, "steps": 1000}) == {"Gentle"}
+    curriculum = {"stage": {"name": "Anywhere"}, "steps": 2000,
+                  "lessons": [{"stage": "Gentle", "steps": 1000},
+                              {"stage": "Anywhere", "steps": 2000}]}
+    assert trained_stages(curriculum) == {"Gentle", "Anywhere"}
+
+
+def test_stages_a_pilot_trained_on_are_starred():
+    from experiments import stage_cell
+
+    assert stage_cell(0.97, trained=True) == "97%*"
+    assert stage_cell(0.5, trained=False) == "50% "     # Same width, so columns line up.
+
+
+# --- Stages that change the world -----------------------------------------------------------------
+
+def test_the_worlds_stage_changes_gravity_between_moon_and_earth():
+    rng = np.random.default_rng(0)
+    gravities = [BUILTIN_STAGES["Worlds"].sample(rng).gravity for _ in range(200)]
+    assert 1.62 <= min(gravities) and max(gravities) <= 9.81
+    assert max(gravities) - min(gravities) > 7       # Really spread out, not one world.
+
+
+def test_the_environment_shows_the_pilot_its_world():
+    env = RocketLanderEnv(BUILTIN_STAGES["Worlds"])
+    seen = set()
+    for seed in range(5):
+        observation, _ = env.reset(seed=seed)
+        seen.add(round(float(observation[env.feature_names.index("gravity")]), 3))
+    assert len(seen) == 5                             # A different gravity every episode.

@@ -52,7 +52,8 @@ a throttle and a nozzle command, held for 3 physics frames. An episode ends on a
 a crash, flying out of bounds, or after 30 s.
 
 Each episode starts from a stage: fixed values or random ranges for any start setting
-(`stages.py` has Classic, Gentle, Anywhere and Mars). The same seed always gives the same
+(`stages.py` has Classic, Gentle, Anywhere, Mars, Moon, and Worlds, where the gravity
+changes every episode, from the Moon's to Earth's). The same seed always gives the same
 series of starts. The environment is registered as `RocketLander-v0`, and can draw itself
 with the game's own drawing code (`render_mode="human"` or `"rgb_array"`).
 
@@ -87,17 +88,17 @@ Watch it fly, or compare every pilot on every stage in one table:
 .\.venv\Scripts\python.exe evaluate.py --compare
 ```
 
-| landed (crashed) | Classic | Gentle | Anywhere | Mars |
-| --- | --- | --- | --- | --- |
-| autopilot | 100% (0%) | 100% (0%) | 99% (0%) | 100% (0%) |
-| random | 0% (53%) | 0% (66%) | 0% (46%) | 0% (2%) |
-| engine-off | 0% (100%) | 0% (100%) | 0% (100%) | 0% (100%) |
+| landed (crashed) | Classic | Gentle | Anywhere | Mars | Moon | Worlds |
+| --- | --- | --- | --- | --- | --- | --- |
+| autopilot | 100% (0%) | 100% (0%) | 99% (0%) | 100% (0%) | 100% (0%) | 100% (0%) |
+| random | 0% (53%) | 0% (66%) | 0% (46%) | 0% (2%) | 0% (0%) | 0% (12%) |
+| engine-off | 0% (100%) | 0% (100%) | 0% (100%) | 0% (100%) | 0% (100%) | 0% (100%) |
 
-| average reward | Classic | Gentle | Anywhere | Mars |
-| --- | --- | --- | --- | --- |
-| autopilot | +171 | +169 | +195 | +171 |
-| random | -239 | -238 | -215 | -307 |
-| engine-off | -79 | -97 | -92 | -96 |
+| average reward | Classic | Gentle | Anywhere | Mars | Moon | Worlds |
+| --- | --- | --- | --- | --- | --- | --- |
+| autopilot | +171 | +169 | +195 | +171 | +172 | +172 |
+| random | -239 | -238 | -215 | -307 | -315 | -283 |
+| engine-off | -79 | -97 | -92 | -96 | -85 | -91 |
 
 ## Rewards
 
@@ -198,6 +199,29 @@ Here the curriculum didn't pay off: Anywhere turned out to be learnable from scr
 starting on Gentle only spent steps. It did start strong (the Gentle pilots already landed
 85% on Anywhere, and never dipped), so continuing a pilot you already have is a cheap way
 to widen it. A curriculum matters more when the hard stage is too hard to learn at all.
+
+### Generalization: every pilot on every stage
+
+`--every-stage` also flies each pilot on every built-in stage (a star marks the stages it
+trained on), to see how far its skills carry:
+
+```powershell
+.\.venv\Scripts\python.exe experiments.py b256-s0 any-s0 cur-s1 --every-stage
+```
+
+| Landed | Classic | Gentle | Anywhere | Mars | Moon | Worlds |
+| --- | --- | --- | --- | --- | --- | --- |
+| b256-s0 | 100% | 100%* | 82% | 89% | 12% | 84% |
+| b256-s1 | 100% | 100%* | 80% | 80% | 0% | 79% |
+| any-s0 | 100% | 100% | 100%* | 80% | 0% | 74% |
+| any-s1 | 100% | 100% | 100%* | 0% | 0% | 36% |
+| cur-s0 | 100% | 100%* | 100%* | 0% | 0% | 52% |
+| cur-s1 | 100% | 100%* | 98%* | 97% | 0% | 78% |
+
+Every pilot here trained on Earth's gravity only. Positions and speeds they never saw
+carry over well, but other gravities don't: the Moon fails for all of them, and Mars is
+luck (0% to 97%, depending on the seed). The pilots see the gravity, but it never changed
+while they trained, so they never learned what it means.
 
 ## Files
 
