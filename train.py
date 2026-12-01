@@ -208,7 +208,16 @@ def train(name, stage, steps, seed=0, envs=8, folder=PILOTS_FOLDER, overwrite=Fa
     return save_pilot(model, manifest, folder, overwrite=True)
 
 
-def parse_arguments():
+# Command-line defaults, chosen by the step 23 experiments (experiments.py): batch 256 learned
+# as well as 64 on two seeds, 1.6x faster; 12 rockets in their own processes add more speed.
+# train() itself keeps the plain defaults (8 rockets, one process, PPO's batch of 64).
+DEFAULT_ENVS = 12
+DEFAULT_BATCH_SIZE = 256
+PPO_BATCH_SIZE = 64          # Stable-Baselines3's own default: no need to record it.
+
+
+def parse_arguments(argv=None):
+    """Read the command line (or `argv`, a list of words, in tests)."""
     parser = argparse.ArgumentParser(description="Train a pilot with PPO.")
     parser.add_argument("--name", required=True, help="the new pilot's name, like RL-01")
     parser.add_argument("--stage", choices=sorted(BUILTIN_STAGES), default="Gentle",
@@ -216,11 +225,13 @@ def parse_arguments():
     parser.add_argument("--steps", type=int, default=500_000,
                         help="how many decisions to learn from, in total (500000)")
     parser.add_argument("--seed", type=int, default=0, help="the same seed trains the same pilot (0)")
-    parser.add_argument("--envs", type=int, default=8, help="rockets flying at once (8)")
-    parser.add_argument("--processes", action="store_true",
-                        help="fly each rocket in its own process, using more CPU cores")
-    parser.add_argument("--batch-size", type=int, default=64,
-                        help="decisions per network update; bigger is faster (64)")
+    parser.add_argument("--envs", type=int, default=DEFAULT_ENVS,
+                        help=f"rockets flying at once ({DEFAULT_ENVS})")
+    # BooleanOptionalAction makes two switches: --processes (the default) and --no-processes.
+    parser.add_argument("--processes", action=argparse.BooleanOptionalAction, default=True,
+                        help="fly each rocket in its own process, using more CPU cores (on)")
+    parser.add_argument("--batch-size", type=int, default=DEFAULT_BATCH_SIZE,
+                        help=f"decisions per network update; bigger is faster ({DEFAULT_BATCH_SIZE})")
     parser.add_argument("--overwrite", action="store_true", help="replace a pilot with this name")
     parser.add_argument("--checkpoint-every", type=int, default=50_000,
                         help="save and test the network this often, in steps (50000)")
@@ -230,19 +241,25 @@ def parse_arguments():
                         help="keep the final network, or the best-tested checkpoint (last)")
     parser.add_argument("--no-charts", action="store_true",
                         help=f"don't record TensorBoard charts in {RUNS_FOLDER}/")
-    return parser.parse_args()
+    return parser.parse_args(argv)
+
+
+def ppo_settings(args):
+    """The PPO settings that differ from Stable-Baselines3's defaults."""
+    return {} if args.batch_size == PPO_BATCH_SIZE else {"batch_size": args.batch_size}
 
 
 def main():
     args = parse_arguments()
+    where = "in separate processes" if args.processes else "in one process"
     print(f"Training {args.name!r} on stage {args.stage!r}: {args.steps:,} steps, "
-          f"{args.envs} rockets at once, seed {args.seed}\n")
+          f"{args.envs} rockets at once {where}, batch {args.batch_size}, seed {args.seed}\n")
     try:
         folder = train(args.name, BUILTIN_STAGES[args.stage], args.steps, args.seed, args.envs,
                        overwrite=args.overwrite, charts=None if args.no_charts else RUNS_FOLDER,
                        checkpoint_every=args.checkpoint_every, test_episodes=args.test_episodes,
                        keep=args.keep, processes=args.processes,
-                       ppo={} if args.batch_size == 64 else {"batch_size": args.batch_size})
+                       ppo=ppo_settings(args))
     except (FileExistsError, ValueError) as problem:
         # SystemExit with a text prints just that text and stops: no long traceback.
         raise SystemExit(f"Can't train: {problem}")

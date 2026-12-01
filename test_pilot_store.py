@@ -16,7 +16,7 @@ from pilot_store import PILOT_FORMAT, list_pilots, load_manifest, pilot_folder, 
 from pilots import TrainedPilot
 from rocket_env import DEFAULT_FEATURES, RocketLanderEnv
 from stages import BUILTIN_STAGES
-from train import train
+from train import parse_arguments, ppo_settings, train
 
 torch.set_num_threads(1)
 
@@ -257,3 +257,17 @@ def test_changed_ppo_settings_are_used_and_recorded(tmp_path):
           test_episodes=1, ppo={"batch_size": 256})
     assert load_manifest("batches", tmp_path)["ppo"] == {"batch_size": 256}
     assert TrainedPilot("batches", tmp_path).model.batch_size == 256
+
+
+def test_command_line_defaults_are_the_tested_fast_settings():
+    # The settings the step 23 experiments chose: 12 rockets in processes, batch 256.
+    args = parse_arguments(["--name", "fast"])
+    assert (args.envs, args.processes, args.batch_size) == (12, True, 256)
+    assert ppo_settings(args) == {"batch_size": 256}
+
+
+def test_the_old_settings_can_still_be_chosen():
+    args = parse_arguments(["--name", "slow", "--envs", "8", "--no-processes",
+                            "--batch-size", "64"])
+    assert (args.envs, args.processes) == (8, False)
+    assert ppo_settings(args) == {}          # 64 is PPO's own default: nothing to record.

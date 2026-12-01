@@ -122,8 +122,12 @@ once, and saves it in `pilots/<name>/`: the network in `model.zip`, and a `pilot
 manifest with the stage, steps, seed, rewards and the observation features it sees.
 
 ```powershell
-.\.venv\Scripts\python.exe train.py --name RL-01 --stage Gentle --steps 1000000
+.\.venv\Scripts\python.exe train.py --name RL-01 --stage Gentle --steps 1000000 --keep best
 ```
+
+By default 12 rockets fly at once, each in its own process (using several CPU cores), and
+PPO updates the network in batches of 256 decisions. Those defaults come from the
+experiments below. `--no-processes`, `--envs` and `--batch-size` change them.
 
 A saved pilot works anywhere a pilot does: evaluate it, watch it, or compare it with the
 others (`--compare` includes every saved pilot).
@@ -147,6 +151,27 @@ checkpoint tests and PPO's own numbers. Open them in your browser at http://loca
 The `pilots/` and `runs/` folders are kept out of git: each pilot can be trained again from
 its manifest.
 
+### Comparing training settings
+
+`experiments.py` compares saved pilots: each one's learning curve (its checkpoint tests,
+every 100k steps) and a final exam on 200 fresh starts that no pilot has seen before.
+
+```powershell
+.\.venv\Scripts\python.exe experiments.py b64-s0 b64-s1 b256-s0 b256-s1
+```
+
+Step 23 trained 1M steps on Gentle with batch sizes 64, 256 and 1,024, two seeds each:
+
+| Batch | Minutes | Final exam (landed) |
+| --- | --- | --- |
+| 64 | 10.1–10.2 | 100%, 100% |
+| 256 | 6.3 | 100%, 100% |
+| 1,024 | 4.8–5.2 | 55%, 78% (unstable) |
+
+Two lessons: the seed alone moved the first 100% by about 600k steps, so compare settings
+over several seeds; and the landing rate can drop sharply mid-training (98% to 28% and back),
+which is why `--keep best` is worth using.
+
 ## Files
 
 | File | What it does |
@@ -167,6 +192,7 @@ its manifest.
 | `rewards.py` | What a learning pilot is rewarded for. |
 | `train.py` | Trains a pilot with PPO and saves it. |
 | `pilot_store.py` | Saves and loads trained pilots: `pilots/<name>/`. |
+| `experiments.py` | Compares trained pilots: learning curves and a final exam. |
 | `test_physics.py` | Automated checks for `physics.py`. |
 | `test_env.py` | Automated checks for `rocket_env.py`. |
 | `test_stages.py` | Automated checks for `fields.py` and `stages.py`. |

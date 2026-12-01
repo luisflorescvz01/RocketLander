@@ -60,7 +60,10 @@ def main():
                         help="fresh starts in the final exam (200)")
     args = parser.parse_args()
     last = max(load_manifest(name)["steps"] for name in args.names)
-    marks = [step for step in range(100_000, last + 100_000, 100_000)]
+    # Every 100k steps, then the very end (PPO's whole rounds can go a little past the goal).
+    marks = list(range(100_000, last + 1, 100_000))
+    if marks[-1] != last:
+        marks.append(last)
     learning_curves(args.names, marks)
     final_exam(args.names, args.episodes)
 
