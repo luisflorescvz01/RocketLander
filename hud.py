@@ -246,25 +246,39 @@ def wrap(text, font, max_width):
     return lines
 
 
-def draw_result(screen, fonts, rocket):
-    """Once the flight is over: the outcome, why, and how to go on, in a centered panel."""
-    if rocket.status == "flying":
+def draw_result(screen, fonts, rocket, outcome=None, footer="R RESTART  ·  M MENU"):
+    """Once the flight is over: the outcome, why, and how to go on, in a centered panel.
+
+    outcome: how it ended, if decided by someone other than the physics. The AI environment
+    also ends episodes as "out_of_bounds" or "timeout" while the rocket is still flying.
+    None = the rocket's own status. footer: the small line at the bottom.
+    """
+    if outcome is None:
+        outcome = rocket.status
+    if outcome == "flying":
         return
     # A dictionary looks up the title and color for each outcome.
     title, color = {"landed": ("LANDED", LANDED_COLOR),
                     "off_pad": ("LANDED OFF PAD", OFF_PAD_COLOR),
-                    "crashed": ("CRASHED", CRASHED_COLOR)}[rocket.status]
+                    "crashed": ("CRASHED", CRASHED_COLOR),
+                    "out_of_bounds": ("OUT OF BOUNDS", OFF_PAD_COLOR),
+                    "timeout": ("TIME UP", OFF_PAD_COLOR)}[outcome]
     details = []
-    if rocket.status == "landed":
+    if outcome == "landed":
         details.append(f"Touchdown {rocket.impact_speed:.1f} m/s, {rocket.fuel:.1f} kg fuel left")
-    elif rocket.status == "off_pad":
+    elif outcome == "off_pad":
         missed_by = abs(rocket.pad_offset()) - PAD_WIDTH / 2
         details.append(f"Missed the pad by {missed_by:.1f} m")
-    else:
+    elif outcome == "crashed":
         details.append(rocket.crash_reason.capitalize())
         if rocket.exploded():
             details.append(f"The body hit at {rocket.body_impact_speed:.1f} m/s and exploded")
-    message_panel(screen, fonts, title, color, details, "R RESTART  ·  M MENU")
+    elif outcome == "out_of_bounds":
+        details.append(f"Flew off to {abs(rocket.pad_offset()):.0f} m from the pad, "
+                       f"{max(0.0, rocket.clearance()):.0f} m up")
+    else:
+        details.append(f"Still flying after {rocket.time:.0f} s")
+    message_panel(screen, fonts, title, color, details, footer)
 
 
 def draw_paused(screen, fonts):

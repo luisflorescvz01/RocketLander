@@ -1,12 +1,20 @@
 """Automated checks for the Gymnasium environment in rocket_env.py. Run them with: pytest"""
 
+import os
+import subprocess
+import sys
 import warnings
 
+os.environ.setdefault("SDL_VIDEODRIVER", "dummy")   # Draw without a screen (also on servers).
+
+import gymnasium
 import numpy as np
 import pytest
 from gymnasium.utils.env_checker import check_env
 
 from physics import DT, DRY_MASS, MAX_THRUST, StartSettings
+from scene import HEIGHT, WIDTH
+from stages import BUILTIN_STAGES
 from rocket_env import (
     DECISION_FRAMES, DEFAULT_FEATURES, FEATURES, MAX_DISTANCE, OBSERVATION_LIMIT, TIME_LIMIT,
     RocketLanderEnv,
@@ -211,3 +219,63 @@ def test_info_tells_how_it_is_going():
     env = RocketLanderEnv()
     observation, info = env.reset()
     assert info == {"outcome": None, "time": 0.0, "fuel": env.rocket.fuel}
+
+
+# --- Drawing ---------------------------------------------------------------------------------
+
+def test_without_a_render_mode_nothing_is_drawn_and_pygame_never_loads():
+    # A fresh Python, so pygame can't already be loaded by another test.
+    code = ("import sys; from rocket_env import RocketLanderEnv; env = RocketLanderEnv(); "
+            "env.reset(); env.step(env.action_space.sample()); "
+            "print(env.render(), 'pygame' in sys.modules)")
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                            check=True)
+    assert result.stdout.split() == ["None", "False"]
+
+
+def test_rgb_array_returns_a_picture_of_the_window():
+    env = RocketLanderEnv(render_mode="rgb_array")
+    env.reset(seed=0)
+    picture = env.render()
+    assert picture.shape == (HEIGHT, WIDTH, 3)        # Rows, columns, red-green-blue.
+    assert picture.dtype == np.uint8
+    assert picture.std() > 0                          # Not one flat color: something is drawn.
+    env.close()
+
+
+def test_the_picture_changes_as_the_rocket_moves():
+    env = RocketLanderEnv(render_mode="rgb_array")
+    env.reset(seed=0)
+    before = env.render()
+    for _ in range(20):
+        env.step(action(0.0))
+    assert not np.array_equal(before, env.render())
+    env.close()
+
+
+def test_drawing_never_changes_the_flight():
+    def flight(render_mode):
+        env = RocketLanderEnv(BUILTIN_STAGES["Anywhere"], render_mode=render_mode)
+        env.reset(seed=2)
+        env.action_space.seed(2)
+        observations = []
+        for _ in range(60):
+            observations.append(env.step(env.action_space.sample())[0].tobytes())
+            env.render()
+        env.close()
+        return observations
+
+    assert flight(None) == flight("rgb_array")
+
+
+def test_an_unknown_render_mode_is_refused():
+    with pytest.raises(ValueError, match="render mode"):
+        RocketLanderEnv(render_mode="hologram")
+
+
+def test_the_registered_name_makes_a_working_environment_that_passes_the_checker():
+    env = gymnasium.make("RocketLander-v0", render_mode="rgb_array")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        check_env(env.unwrapped)                      # Including the render checks.
+    env.close()

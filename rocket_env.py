@@ -178,7 +178,8 @@ class RocketLanderEnv(gym.Env):
         self._camera.follow(self.rocket)
         draw_scene(self._screen, self._camera, self.rocket, None, self._grid_font, PANELS_BOTTOM)
         draw_hud(self._screen, self._fonts, self.rocket)
-        draw_result(self._screen, self._fonts, self.rocket)
+        draw_result(self._screen, self._fonts, self.rocket, self._outcome() or "flying",
+                    "AI PILOT")
 
         if self.render_mode == "human":
             pygame.event.pump()          # Let the window respond, so it isn't "not responding".
