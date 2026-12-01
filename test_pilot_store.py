@@ -241,3 +241,19 @@ def test_overwriting_starts_with_a_clean_folder(tmp_path):
     train("again", BUILTIN_STAGES["Gentle"], steps=2048, envs=1, folder=tmp_path, quiet=True,
           checkpoint_every=2048, test_episodes=2, overwrite=True)
     assert not leftover.exists()
+
+
+# --- Training settings ---------------------------------------------------------------------------
+
+def test_rockets_can_fly_in_separate_processes(tmp_path):
+    train("multi", BUILTIN_STAGES["Gentle"], steps=2048, envs=2, folder=tmp_path, quiet=True,
+          test_episodes=1, processes=True)
+    manifest = load_manifest("multi", tmp_path)
+    assert manifest["processes"] is True and manifest["parallel_rockets"] == 2
+
+
+def test_changed_ppo_settings_are_used_and_recorded(tmp_path):
+    train("batches", BUILTIN_STAGES["Gentle"], steps=2048, envs=1, folder=tmp_path, quiet=True,
+          test_episodes=1, ppo={"batch_size": 256})
+    assert load_manifest("batches", tmp_path)["ppo"] == {"batch_size": 256}
+    assert TrainedPilot("batches", tmp_path).model.batch_size == 256

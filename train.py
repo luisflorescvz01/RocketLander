@@ -15,6 +15,7 @@ import torch
 from stable_baselines3 import PPO
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.env_util import make_vec_env
+from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
 
 from evaluate import OUTCOMES, evaluate
 from pilot_store import PILOTS_FOLDER, check_name, load_manifest, pilot_folder, save_pilot
@@ -139,8 +140,12 @@ class Checkpoints(BaseCallback):
 
 
 def train(name, stage, steps, seed=0, envs=8, folder=PILOTS_FOLDER, overwrite=False, quiet=False,
-          charts=None, checkpoint_every=50_000, test_episodes=50, keep="last"):
+          charts=None, checkpoint_every=50_000, test_episodes=50, keep="last", processes=False,
+          ppo=None):
     """Train a new pilot and save it. Returns the folder it was saved in.
+
+    processes: fly each rocket in its own process, so several CPU cores share the flying.
+    ppo: PPO settings that differ from Stable-Baselines3's defaults, like {"batch_size": 256}.
 
     charts: a folder for TensorBoard charts (like "runs"), or None for no charts.
     checkpoint_every: save and test the network this often, in steps.
@@ -158,16 +163,20 @@ def train(name, stage, steps, seed=0, envs=8, folder=PILOTS_FOLDER, overwrite=Fa
         raise ValueError(f"keep must be 'last' or 'best', not {keep!r}")
     torch.set_num_threads(1)         # Small networks: one thread is fastest.
 
-    # Several rockets fly at once, each with its own seed; PPO learns from all of them.
-    env = make_vec_env(lambda: RocketLanderEnv(stage), n_envs=envs, seed=seed)
+    # Several rockets fly at once, each with its own seed; PPO learns from all of them. In
+    # one process they take turns; in separate processes they really fly at the same time.
+    ppo = dict(ppo or {})
+    env = make_vec_env(lambda: RocketLanderEnv(stage), n_envs=envs, seed=seed,
+                       vec_env_cls=SubprocVecEnv if processes else DummyVecEnv)
     model = PPO("MlpPolicy", env, seed=seed, device="cpu", verbose=0,
-                tensorboard_log=None if charts is None else str(charts))
+                tensorboard_log=None if charts is None else str(charts), **ppo)
     started = time.perf_counter()
     checkpoints = Checkpoints(checkpoint_every, target, stage, test_episodes, show=not quiet)
     # tb_log_name: this run's name in TensorBoard (a number is added if it's used already).
     model.learn(steps, callback=[Progress(steps, envs, show=not quiet), checkpoints],
                 tb_log_name=name)
     seconds = time.perf_counter() - started
+    env.close()                      # Ends the rockets' processes, if there are any.
     if not checkpoints.results or checkpoints.results[-1]["steps"] != model.num_timesteps:
         checkpoints.check()          # Always test the final network too...
         model.logger.dump(int(model.num_timesteps))    # ...and write its charts out.
@@ -188,6 +197,8 @@ def train(name, stage, steps, seed=0, envs=8, folder=PILOTS_FOLDER, overwrite=Fa
         "steps": int(checkpoints.results[-1]["steps"]),
         "seed": seed,
         "parallel_rockets": envs,
+        "processes": processes,
+        "ppo": ppo,                          # Only the settings changed from the defaults.
         "training_seconds": round(seconds, 1),
         "created": datetime.now().isoformat(timespec="seconds"),
         "tests": checkpoints.results,        # Every checkpoint test, in order.
@@ -206,6 +217,10 @@ def parse_arguments():
                         help="how many decisions to learn from, in total (500000)")
     parser.add_argument("--seed", type=int, default=0, help="the same seed trains the same pilot (0)")
     parser.add_argument("--envs", type=int, default=8, help="rockets flying at once (8)")
+    parser.add_argument("--processes", action="store_true",
+                        help="fly each rocket in its own process, using more CPU cores")
+    parser.add_argument("--batch-size", type=int, default=64,
+                        help="decisions per network update; bigger is faster (64)")
     parser.add_argument("--overwrite", action="store_true", help="replace a pilot with this name")
     parser.add_argument("--checkpoint-every", type=int, default=50_000,
                         help="save and test the network this often, in steps (50000)")
@@ -226,7 +241,8 @@ def main():
         folder = train(args.name, BUILTIN_STAGES[args.stage], args.steps, args.seed, args.envs,
                        overwrite=args.overwrite, charts=None if args.no_charts else RUNS_FOLDER,
                        checkpoint_every=args.checkpoint_every, test_episodes=args.test_episodes,
-                       keep=args.keep)
+                       keep=args.keep, processes=args.processes,
+                       ppo={} if args.batch_size == 64 else {"batch_size": args.batch_size})
     except (FileExistsError, ValueError) as problem:
         # SystemExit with a text prints just that text and stops: no long traceback.
         raise SystemExit(f"Can't train: {problem}")
