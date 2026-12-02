@@ -16,13 +16,16 @@ python -m venv .venv
 .\.venv\Scripts\python.exe main.py
 ```
 
-The game opens on a menu where you choose how the flight starts: altitude, distance from the
+The game opens on the Home screen. Choose Fly (Enter, or click it) to fly the rocket
+yourself; the Training Lab, Pilots and Stages arrive during Phase 4. Esc on Home quits.
+
+Fly opens on a menu where you choose how the flight starts: altitude, distance from the
 pad, vertical and sideways speed, tilt, fuel, and gravity (with Moon, Mars and Earth presets).
 Use the arrow keys or the mouse, then press Start, Space or Enter.
 
 In flight, W / S raise and lower the throttle, Z sets it to full and X cuts it, A / D swivel
 the engine nozzle. Space pauses, R restarts with the same settings, M goes back to the menu,
-Esc quits. The panels show the flight data, and turn amber or red when a value gets
+Esc goes back to Home. The panels show the flight data, and turn amber or red when a value gets
 dangerous for landing.
 
 Bring the booster down onto the striped pad and settle on both legs. The legs start
@@ -316,7 +319,11 @@ star marks the gravities inside its training range; the others test generalizati
 | File | What it does |
 | --- | --- |
 | `physics.py` | The rocket and its world. No pygame, so it can also run without a window. |
-| `main.py` | The game: window, keyboard, game states (menu, flying, paused). |
+| `main.py` | Opens the window and runs the screens. |
+| `screens.py` | The screen system: what every screen does, and the App that shows one. |
+| `screen_home.py` | The Home screen: a choice for each part of the game. |
+| `screen_flight.py` | The Fly screen: the start menu, then flying (menu, flying, paused). |
+| `ui_kit.py` | Building blocks shared by the screens: buttons and choices. |
 | `scene.py` | Draws the world: camera, grid, ground, pad, rocket, explosion. |
 | `art.py` | How the booster is drawn. |
 | `hud.py` | The on-screen panels, the result and the controls line. |
@@ -340,6 +347,7 @@ star marks the gravities inside its training range; the others test generalizati
 | `test_learning.py` | Checks that Stable-Baselines3 works with the environment. |
 | `test_pilot_store.py` | Automated checks for training, saving and loading pilots. |
 | `test_experiments.py` | Automated checks for `experiments.py`, and the whole pipeline. |
+| `test_screens.py` | Automated checks for moving between screens, and the Home screen. |
 
 ## Progress
 
