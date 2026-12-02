@@ -323,7 +323,7 @@ star marks the gravities inside its training range; the others test generalizati
 | `screens.py` | The screen system: what every screen does, and the App that shows one. |
 | `screen_home.py` | The Home screen: a choice for each part of the game. |
 | `screen_flight.py` | The Fly screen: the start menu, then flying (menu, flying, paused). |
-| `ui_kit.py` | Building blocks shared by the screens: buttons and choices. |
+| `ui_kit.py` | Building blocks for the screens: buttons, choices, a text box, a scrolling list, and a default / fixed / range editor for one start setting. |
 | `scene.py` | Draws the world: camera, grid, ground, pad, rocket, explosion. |
 | `art.py` | How the booster is drawn. |
 | `hud.py` | The on-screen panels, the result and the controls line. |
@@ -348,6 +348,7 @@ star marks the gravities inside its training range; the others test generalizati
 | `test_pilot_store.py` | Automated checks for training, saving and loading pilots. |
 | `test_experiments.py` | Automated checks for `experiments.py`, and the whole pipeline. |
 | `test_screens.py` | Automated checks for moving between screens, and the Home screen. |
+| `test_ui_kit.py` | Automated checks for the text box, the list and the value editor. |
 
 ## Progress
 

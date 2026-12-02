@@ -155,9 +155,10 @@ def panel(screen, x, y, height, width=PANEL_WIDTH):
     screen.blit(box, (x, y))
 
 
-def header(screen, fonts, x, y, title, right_text=None):
-    """A small section title with a thin line under it. Returns the y below it."""
-    left, right = x + PADDING, x + PANEL_WIDTH - PADDING
+def header(screen, fonts, x, y, title, right_text=None, width=PANEL_WIDTH):
+    """A small section title with a thin line under it, across a panel `width` wide.
+    Returns the y below it."""
+    left, right = x + PADDING, x + width - PADDING
     middle = y + HEADER_HEIGHT / 2 - 2
     text = fonts["header"].render(title, True, HEADER_COLOR)
     screen.blit(text, text.get_rect(midleft=(left, middle)))
