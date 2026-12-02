@@ -16,6 +16,7 @@ import shutil
 from pathlib import Path
 
 PILOTS_FOLDER = Path("pilots")
+CHECKPOINT_NAME = "{:09d}.zip"   # 000065536.zip: zeros in front, so names sort by steps.
 PILOT_FORMAT = 1             # Bumped when the manifest changes, so old pilots can still load.
 NAME_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,31}")   # Safe as a folder name.
 
@@ -53,6 +54,11 @@ def load_manifest(name, folder=PILOTS_FOLDER):
         raise ValueError(f"Pilot {name!r} uses format {manifest.get('format')}, "
                          f"this code reads format {PILOT_FORMAT}")
     return manifest
+
+
+def checkpoint_path(name, steps, folder=PILOTS_FOLDER):
+    """Where training saved this pilot's network as it was after `steps` steps."""
+    return pilot_folder(name, folder) / "checkpoints" / CHECKPOINT_NAME.format(steps)
 
 
 def delete_pilot(name, folder=PILOTS_FOLDER):
