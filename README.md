@@ -57,7 +57,9 @@ a crash, flying out of bounds, or after 30 s.
 Each episode starts from a stage: fixed values or random ranges for any start setting
 (`stages.py` has Classic, Gentle, Anywhere, Mars, Moon, and Worlds, where the gravity
 changes every episode, from the Moon's to Earth's). The same seed always gives the same
-series of starts. The environment is registered as `RocketLander-v0`, and can draw itself
+series of starts. Your own stages are saved in `stages/<name>.json` (`stage_store.py`), and
+every command takes them by name like the built-in ones: `--stage Canyon`. The environment is
+registered as `RocketLander-v0`, and can draw itself
 with the game's own drawing code (`render_mode="human"` or `"rgb_array"`).
 
 Try a pilot that presses random buttons, then watch it in a window:
@@ -330,6 +332,7 @@ star marks the gravities inside its training range; the others test generalizati
 | `menu.py` | The start menu: the start settings and the Start button. |
 | `fields.py` | Every start setting, defined once: limits, steps and units. |
 | `stages.py` | Stages: named starts with fixed values or random ranges. |
+| `stage_store.py` | Saves and loads your own stages: `stages/<name>.json`. |
 | `effects.py` | The explosion. Visual only, and it never affects the physics. |
 | `rocket_env.py` | The Gymnasium environment an AI pilot flies in. |
 | `random_pilot.py` | A pilot that acts at random, to try the environment. |
@@ -348,6 +351,7 @@ star marks the gravities inside its training range; the others test generalizati
 | `test_pilot_store.py` | Automated checks for training, saving and loading pilots. |
 | `test_experiments.py` | Automated checks for `experiments.py`, and the whole pipeline. |
 | `test_screens.py` | Automated checks for moving between screens, and the Home screen. |
+| `test_stage_store.py` | Automated checks for saved stages, in every command. |
 | `test_ui_kit.py` | Automated checks for the text box, the list and the value editor. |
 
 ## Progress

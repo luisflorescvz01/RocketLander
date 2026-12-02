@@ -27,7 +27,7 @@ from pilot_store import PILOTS_FOLDER, check_name, load_manifest, pilot_folder, 
 from pilots import NetworkPilot
 from rewards import Rewards
 from rocket_env import DEFAULT_FEATURES, RocketLanderEnv
-from stages import BUILTIN_STAGES
+from stage_store import stage_argument
 
 RECENT_EPISODES = 100        # Progress reports average over this many latest episodes.
 RUNS_FOLDER = "runs"         # TensorBoard's charts go here, one folder per training run.
@@ -272,8 +272,9 @@ def parse_arguments(argv=None):
     """Read the command line (or `argv`, a list of words, in tests)."""
     parser = argparse.ArgumentParser(description="Train a pilot with PPO.")
     parser.add_argument("--name", required=True, help="the new pilot's name, like RL-01")
-    parser.add_argument("--stage", choices=sorted(BUILTIN_STAGES), default="Gentle",
-                        help="where training episodes start (Gentle)")
+    parser.add_argument("--stage", type=stage_argument, default="Gentle",
+                        help="where training episodes start: a built-in stage, or one you "
+                             "saved (Gentle)")
     parser.add_argument("--steps", type=int, default=500_000,
                         help="how many decisions to learn from (500000); with --start-from, "
                              "this many more")
@@ -308,10 +309,10 @@ def main():
     args = parse_arguments()
     where = "in separate processes" if args.processes else "in one process"
     origin = f", starting from {args.start_from!r}" if args.start_from else ""
-    print(f"Training {args.name!r} on stage {args.stage!r}{origin}: {args.steps:,} steps, "
+    print(f"Training {args.name!r} on stage {args.stage.name!r}{origin}: {args.steps:,} steps, "
           f"{args.envs} rockets at once {where}, batch {args.batch_size}, seed {args.seed}\n")
     try:
-        folder = train(args.name, BUILTIN_STAGES[args.stage], args.steps, args.seed, args.envs,
+        folder = train(args.name, args.stage, args.steps, args.seed, args.envs,
                        overwrite=args.overwrite, charts=None if args.no_charts else RUNS_FOLDER,
                        checkpoint_every=args.checkpoint_every, test_episodes=args.test_episodes,
                        keep=args.keep, processes=args.processes,
