@@ -196,7 +196,10 @@ ended at.
 `report` receives plain messages as training goes (started, progress after each round with
 the episodes that ended, every checkpoint test, saved), and setting `stop` ends training at
 the next step. A stopped pilot is still tested and saved, as it was when it stopped; its
-manifest says `stopped_early`.
+manifest says `stopped_early`. `training_job.py` runs all of this in its own process,
+so a window stays smooth while a pilot learns: start a `TrainingJob`, `poll()` its
+messages every frame (it never waits), and `stop()` it. PyTorch is only ever loaded in
+that training process.
 
 The `pilots/` and `runs/` folders are kept out of git: each pilot can be trained again from
 its manifest.
@@ -370,6 +373,7 @@ star marks the gravities inside its training range; the others test generalizati
 | `evaluate.py` | Measures and compares pilots over many seeded episodes, all at once or a little at a time (`Evaluation`). |
 | `rewards.py` | What a learning pilot is rewarded for. |
 | `train.py` | Trains a pilot with PPO and saves it. |
+| `training_job.py` | Training in its own process: messages through a queue, and STOP. |
 | `pilot_store.py` | Saves and loads trained pilots: `pilots/<name>/`. |
 | `experiments.py` | Compares trained pilots: learning curves and a final exam. |
 | `test_physics.py` | Automated checks for `physics.py`. |
@@ -379,6 +383,7 @@ star marks the gravities inside its training range; the others test generalizati
 | `test_rewards.py` | Automated checks that the rewards want what we want. |
 | `test_learning.py` | Checks that Stable-Baselines3 works with the environment. |
 | `test_pilot_store.py` | Automated checks for training, saving and loading pilots. |
+| `test_training_job.py` | Automated checks for training in another process. |
 | `test_train_reports.py` | Automated checks for training's messages, and stopping it early. |
 | `test_experiments.py` | Automated checks for `experiments.py`, and the whole pipeline. |
 | `test_screens.py` | Automated checks for moving between screens, and the Home screen. |
