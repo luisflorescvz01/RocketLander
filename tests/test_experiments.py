@@ -8,11 +8,11 @@ import sys
 
 import torch
 
-import experiments
-from experiments import (SWEEP_GRAVITIES, gravity_ranges, landed_by, seen_gravity,
+from ai import experiments
+from ai.experiments import (SWEEP_GRAVITIES, gravity_ranges, landed_by, seen_gravity,
                          stage_cell, sweep_stage, trained_stages)
-from stages import BUILTIN_STAGES, Stage
-from train import train
+from sim.stages import BUILTIN_STAGES, Stage
+from ai.train import train
 
 torch.set_num_threads(1)
 

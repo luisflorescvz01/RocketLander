@@ -1,18 +1,18 @@
 """Measure a pilot fairly: many episodes from a stage, the same starts for every pilot.
 
-Run it with:  .\\.venv\\Scripts\\python.exe evaluate.py --pilot random --stage Gentle
-Compare all:  .\\.venv\\Scripts\\python.exe evaluate.py --compare
-All options:  .\\.venv\\Scripts\\python.exe evaluate.py --help
+Run it with:  .\\.venv\\Scripts\\python.exe -m ai.evaluate --pilot random --stage Gentle
+Compare all:  .\\.venv\\Scripts\\python.exe -m ai.evaluate --compare
+All options:  .\\.venv\\Scripts\\python.exe -m ai.evaluate --help
 """
 
 import argparse
 from dataclasses import dataclass
 
-from physics import StartSettings
-from pilot_store import list_pilots
-from pilots import Autopilot, EngineOffPilot, RandomPilot, TrainedPilot
-from rocket_env import RocketLanderEnv
-from stages import BUILTIN_STAGES
+from sim.physics import StartSettings
+from ai.pilot_store import list_pilots
+from ai.pilots import Autopilot, EngineOffPilot, RandomPilot, TrainedPilot
+from ai.rocket_env import RocketLanderEnv
+from sim.stages import BUILTIN_STAGES
 
 OUTCOMES = ("landed", "off_pad", "crashed", "out_of_bounds", "timeout")   # Best first.
 

@@ -11,7 +11,7 @@ and new terms can be added later without touching the environment. No pygame her
 import math
 from dataclasses import dataclass
 
-from physics import PAD_WIDTH, SAFE_SPEED
+from sim.physics import PAD_WIDTH, SAFE_SPEED
 
 
 @dataclass(frozen=True)

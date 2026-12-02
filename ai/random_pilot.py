@@ -1,16 +1,16 @@
 """A pilot that presses random buttons: the simplest possible test of the environment.
 
-Run it with:  .\\.venv\\Scripts\\python.exe random_pilot.py
-Watch it fly: .\\.venv\\Scripts\\python.exe random_pilot.py --watch --stage Anywhere
-All options:  .\\.venv\\Scripts\\python.exe random_pilot.py --help
+Run it with:  .\\.venv\\Scripts\\python.exe -m ai.random_pilot
+Watch it fly: .\\.venv\\Scripts\\python.exe -m ai.random_pilot --watch --stage Anywhere
+All options:  .\\.venv\\Scripts\\python.exe -m ai.random_pilot --help
 Later, every trained pilot has to do better than this one.
 """
 
 import argparse
 from collections import Counter
 
-from rocket_env import RocketLanderEnv
-from stages import BUILTIN_STAGES
+from ai.rocket_env import RocketLanderEnv
+from sim.stages import BUILTIN_STAGES
 
 RESULT_SECONDS = 1.5         # When watching: how long each episode's result stays on screen.
 

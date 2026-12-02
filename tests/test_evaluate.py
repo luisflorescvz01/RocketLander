@@ -3,11 +3,11 @@
 import numpy as np
 import pytest
 
-from evaluate import OUTCOMES, Report, compare, evaluate, run_episode
-from physics import PAD_WIDTH, SAFE_SPEED, StartSettings
-from pilots import Autopilot, EngineOffPilot, Pilot, RandomPilot
-from rocket_env import RocketLanderEnv
-from stages import BUILTIN_STAGES, FixedStart
+from ai.evaluate import OUTCOMES, Report, compare, evaluate, run_episode
+from sim.physics import PAD_WIDTH, SAFE_SPEED, StartSettings
+from ai.pilots import Autopilot, EngineOffPilot, Pilot, RandomPilot
+from ai.rocket_env import RocketLanderEnv
+from sim.stages import BUILTIN_STAGES, FixedStart
 
 
 class HoldPilot(Pilot):

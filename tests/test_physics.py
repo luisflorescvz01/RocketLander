@@ -4,7 +4,7 @@ import math
 
 import pytest
 
-from physics import (
+from sim.physics import (
     DT, GRAVITY, START_HEIGHT, ROCKET_HEIGHT, DRY_MASS, START_FUEL, MAX_THRUST, MAX_FUEL_FLOW,
     MAX_GIMBAL, GIMBAL_RATE, LEG_SPAN, LEG_DROP, LEG_LENGTH, LEG_STIFFNESS, DEPLOY_HEIGHT, DEPLOY_TIME,
     SETTLE_TIME, EXPLOSION_SPEED, Rocket, StartSettings,

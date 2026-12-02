@@ -8,8 +8,8 @@ No pygame here.
 import dataclasses
 from dataclasses import dataclass, field
 
-from fields import FIELDS_BY_NAME
-from physics import StartSettings
+from sim.fields import FIELDS_BY_NAME
+from sim.physics import StartSettings
 
 STAGE_FORMAT = 1             # Bumped when the saved format changes, so old files can be read.
 

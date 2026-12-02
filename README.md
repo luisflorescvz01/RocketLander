@@ -13,7 +13,7 @@ python -m venv .venv
 ## Play
 
 ```powershell
-.\.venv\Scripts\python.exe main.py
+.\.venv\Scripts\python.exe -m game.main
 ```
 
 The game opens on a menu where you choose how the flight starts: altitude, distance from the
@@ -37,10 +37,10 @@ or more, whether straight down or by toppling over after a leg gives out.
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-The tests in `test_physics.py` check the physics in `physics.py`: gravity, thrust,
+The tests live in `tests/`. `test_physics.py` checks the physics in `sim/physics.py`: gravity, thrust,
 fuel, the nozzle, steering, the landing legs (opening, holding the weight, giving out),
 crashes and explosions, the start settings and gravity, and that the same inputs always
-give the same flight. The tests in `test_env.py` check the AI environment: Gymnasium's own
+give the same flight. `test_env.py` checks the AI environment: Gymnasium's own
 checker, what the pilot sees and does, every way an episode can end, and seeding.
 
 ## The AI environment
@@ -60,11 +60,11 @@ with the game's own drawing code (`render_mode="human"` or `"rgb_array"`).
 Try a pilot that presses random buttons, then watch it in a window:
 
 ```powershell
-.\.venv\Scripts\python.exe random_pilot.py
+.\.venv\Scripts\python.exe -m ai.random_pilot
 ```
 
 ```powershell
-.\.venv\Scripts\python.exe random_pilot.py --watch --stage Anywhere --episodes 5
+.\.venv\Scripts\python.exe -m ai.random_pilot --watch --stage Anywhere --episodes 5
 ```
 
 ## Pilots and evaluation
@@ -75,17 +75,17 @@ AI pilot sees, and lands from every built-in stage. `evaluate.py` measures a pil
 many episodes, with the same seeded starts for every pilot so the comparison is fair:
 
 ```powershell
-.\.venv\Scripts\python.exe evaluate.py --pilot autopilot --stage Anywhere
+.\.venv\Scripts\python.exe -m ai.evaluate --pilot autopilot --stage Anywhere
 ```
 
 Watch it fly, or compare every pilot on every stage in one table:
 
 ```powershell
-.\.venv\Scripts\python.exe evaluate.py --pilot autopilot --stage Mars --episodes 5 --watch
+.\.venv\Scripts\python.exe -m ai.evaluate --pilot autopilot --stage Mars --episodes 5 --watch
 ```
 
 ```powershell
-.\.venv\Scripts\python.exe evaluate.py --compare
+.\.venv\Scripts\python.exe -m ai.evaluate --compare
 ```
 
 | landed (crashed) | Classic | Gentle | Anywhere | Mars | Moon | Worlds |
@@ -123,7 +123,7 @@ once, and saves it in `pilots/<name>/`: the network in `model.zip`, and a `pilot
 manifest with the stage, steps, seed, rewards and the observation features it sees.
 
 ```powershell
-.\.venv\Scripts\python.exe train.py --name RL-01 --stage Gentle --steps 1000000 --keep best
+.\.venv\Scripts\python.exe -m ai.train --name RL-01 --stage Gentle --steps 1000000 --keep best
 ```
 
 The best all-round pilot so far is a generalist: 1M steps on Worlds (every gravity from
@@ -132,11 +132,11 @@ even copes with gravities heavier than it ever saw (see the experiments below). 
 minutes in all:
 
 ```powershell
-.\.venv\Scripts\python.exe train.py --name worlds-1 --stage Worlds --steps 1000000 --keep best
+.\.venv\Scripts\python.exe -m ai.train --name worlds-1 --stage Worlds --steps 1000000 --keep best
 ```
 
 ```powershell
-.\.venv\Scripts\python.exe train.py --name worlds-2 --stage Worlds --steps 1000000 --keep best --start-from worlds-1
+.\.venv\Scripts\python.exe -m ai.train --name worlds-2 --stage Worlds --steps 1000000 --keep best --start-from worlds-1
 ```
 
 By default 12 rockets fly at once, each in its own process (using several CPU cores), and
@@ -147,7 +147,7 @@ A saved pilot works anywhere a pilot does: evaluate it, watch it, or compare it 
 others (`--compare` includes every saved pilot).
 
 ```powershell
-.\.venv\Scripts\python.exe evaluate.py --pilot RL-01 --stage Gentle --watch --episodes 5
+.\.venv\Scripts\python.exe -m ai.evaluate --pilot RL-01 --stage Gentle --watch --episodes 5
 ```
 
 Every 50,000 steps, training saves a checkpoint (`pilots/<name>/checkpoints/`) and tests it
@@ -193,7 +193,7 @@ The details follow, with the command for each experiment.
 ### Comparing training settings
 
 ```powershell
-.\.venv\Scripts\python.exe experiments.py b64-s0 b64-s1 b256-s0 b256-s1
+.\.venv\Scripts\python.exe -m ai.experiments b64-s0 b64-s1 b256-s0 b256-s1
 ```
 
 Step 23 trained 1M steps on Gentle with batch sizes 64, 256 and 1,024, two seeds each:
@@ -213,7 +213,7 @@ which is why `--keep best` is worth using.
 A Gentle pilot can go on to learn Anywhere with `--start-from`:
 
 ```powershell
-.\.venv\Scripts\python.exe train.py --name cur-s0 --stage Anywhere --steps 1000000 --start-from b256-s0 --keep best
+.\.venv\Scripts\python.exe -m ai.train --name cur-s0 --stage Anywhere --steps 1000000 --start-from b256-s0 --keep best
 ```
 
 Step 23 compared both ways on the same 2M-step budget, two seeds each: 1M on Gentle then
@@ -235,7 +235,7 @@ to widen it. A curriculum matters more when the hard stage is too hard to learn 
 trained on), to see how far its skills carry:
 
 ```powershell
-.\.venv\Scripts\python.exe experiments.py b256-s0 any-s0 cur-s1 --every-stage
+.\.venv\Scripts\python.exe -m ai.experiments b256-s0 any-s0 cur-s1 --every-stage
 ```
 
 | Landed | Classic | Gentle | Anywhere | Mars | Moon | Worlds |
@@ -288,7 +288,7 @@ Given another 1M steps with `--start-from` (`worlds2`), the generalist catches u
 star marks the gravities inside its training range; the others test generalization.
 
 ```powershell
-.\.venv\Scripts\python.exe experiments.py b256-s0 moon-s0 worlds-s0 worlds2-s0 --gravity-sweep
+.\.venv\Scripts\python.exe -m ai.experiments b256-s0 moon-s0 worlds-s0 worlds2-s0 --gravity-sweep
 ```
 
 | Landed | 1.0 | 1.62 | 2.5 | 3.71 | 5.0 | 7.5 | 9.81 | 12.0 | 15.0 |
@@ -313,33 +313,52 @@ star marks the gravities inside its training range; the others test generalizati
 
 ## Files
 
+The project is split into folders by what each part is about. Each part only builds on the
+ones above it: the world needs nothing else, the game draws the world, and the AI flies
+the world (borrowing the game's drawing to show a flight).
+
+```
+sim/      the world itself: physics, start settings, stages. No pygame, no AI.
+game/     the playable game, with pygame.
+ai/       AI pilots: the environment, rewards, pilots, training, and their commands.
+tests/    the automated checks, one file per part.
+tools/    small helper scripts.
+```
+
+Commands run from the project folder with `python -m folder.file`, for example
+`python -m ai.train`. The `-m` tells Python to run a module by its import name, so the
+files in every folder can import each other as `sim.physics`, `ai.pilots`, and so on.
+`pytest.ini` tells pytest the same thing.
+
 | File | What it does |
 | --- | --- |
-| `physics.py` | The rocket and its world. No pygame, so it can also run without a window. |
-| `main.py` | The game: window, keyboard, game states (menu, flying, paused). |
-| `scene.py` | Draws the world: camera, grid, ground, pad, rocket, explosion. |
-| `art.py` | How the booster is drawn. |
-| `hud.py` | The on-screen panels, the result and the controls line. |
-| `menu.py` | The start menu: the start settings and the Start button. |
-| `fields.py` | Every start setting, defined once: limits, steps and units. |
-| `stages.py` | Stages: named starts with fixed values or random ranges. |
-| `effects.py` | The explosion. Visual only, and it never affects the physics. |
-| `rocket_env.py` | The Gymnasium environment an AI pilot flies in. |
-| `random_pilot.py` | A pilot that acts at random, to try the environment. |
-| `pilots.py` | Pilots: the shape every pilot has, plus random and the autopilot. |
-| `evaluate.py` | Measures and compares pilots over many seeded episodes. |
-| `rewards.py` | What a learning pilot is rewarded for. |
-| `train.py` | Trains a pilot with PPO and saves it. |
-| `pilot_store.py` | Saves and loads trained pilots: `pilots/<name>/`. |
-| `experiments.py` | Compares trained pilots: learning curves and a final exam. |
-| `test_physics.py` | Automated checks for `physics.py`. |
-| `test_env.py` | Automated checks for `rocket_env.py`. |
-| `test_stages.py` | Automated checks for `fields.py` and `stages.py`. |
-| `test_evaluate.py` | Automated checks for `pilots.py` and `evaluate.py`. |
-| `test_rewards.py` | Automated checks that the rewards want what we want. |
-| `test_learning.py` | Checks that Stable-Baselines3 works with the environment. |
-| `test_pilot_store.py` | Automated checks for training, saving and loading pilots. |
-| `test_experiments.py` | Automated checks for `experiments.py`, and the whole pipeline. |
+| `sim/physics.py` | The rocket and its world. No pygame, so it can also run without a window. |
+| `sim/fields.py` | Every start setting, defined once: limits, steps and units. |
+| `sim/stages.py` | Stages: named starts with fixed values or random ranges. |
+| `game/main.py` | The game: window, keyboard, game states (menu, flying, paused). |
+| `game/scene.py` | Draws the world: camera, grid, ground, pad, rocket, explosion. |
+| `game/art.py` | How the booster is drawn. |
+| `game/effects.py` | The explosion. Visual only, and it never affects the physics. |
+| `game/hud.py` | The on-screen panels, the result and the controls line. |
+| `game/menu.py` | The start menu: the start settings and the Start button. |
+| `ai/rocket_env.py` | The Gymnasium environment an AI pilot flies in. |
+| `ai/rewards.py` | What a learning pilot is rewarded for. |
+| `ai/pilots.py` | Pilots: the shape every pilot has, random, the autopilot, trained pilots. |
+| `ai/pilot_store.py` | Saves and loads trained pilots: `pilots/<name>/`. |
+| `ai/random_pilot.py` | A pilot that acts at random, to try the environment. |
+| `ai/evaluate.py` | Measures and compares pilots over many seeded episodes. |
+| `ai/train.py` | Trains a pilot with PPO and saves it. |
+| `ai/experiments.py` | Compares trained pilots: curves, a final exam, every stage, gravity. |
+| `tests/test_physics.py` | Automated checks for `sim/physics.py`. |
+| `tests/test_stages.py` | Automated checks for `sim/fields.py` and `sim/stages.py`. |
+| `tests/test_env.py` | Automated checks for `ai/rocket_env.py`. |
+| `tests/test_rewards.py` | Automated checks that the rewards want what we want. |
+| `tests/test_evaluate.py` | Automated checks for `ai/pilots.py` and `ai/evaluate.py`. |
+| `tests/test_learning.py` | Checks that Stable-Baselines3 works with the environment. |
+| `tests/test_pilot_store.py` | Automated checks for training, saving and loading pilots. |
+| `tests/test_experiments.py` | Automated checks for `ai/experiments.py`, and the whole pipeline. |
+| `tools/check_setup.py` | The Phase 0 check that Python and pygame work. |
+| `pytest.ini` | pytest's settings: where the tests are, and where imports start. |
 
 ## Progress
 

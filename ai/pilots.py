@@ -9,9 +9,9 @@ import math
 
 import numpy as np
 
-from physics import DRY_MASS, MAX_GIMBAL, MAX_THRUST, NOZZLE_ARM, ROCKET_HEIGHT, ROCKET_WIDTH
-from pilot_store import PILOTS_FOLDER, load_manifest, pilot_folder
-from rocket_env import DEFAULT_FEATURES, FEATURES
+from sim.physics import DRY_MASS, MAX_GIMBAL, MAX_THRUST, NOZZLE_ARM, ROCKET_HEIGHT, ROCKET_WIDTH
+from ai.pilot_store import PILOTS_FOLDER, load_manifest, pilot_folder
+from ai.rocket_env import DEFAULT_FEATURES, FEATURES
 
 
 class Pilot:

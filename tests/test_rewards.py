@@ -5,12 +5,12 @@ import math
 import numpy as np
 import pytest
 
-from evaluate import evaluate
-from physics import DRY_MASS, MAX_THRUST, PAD_WIDTH, SAFE_SPEED, Rocket, StartSettings
-from pilots import Autopilot, EngineOffPilot, Pilot, RandomPilot
-from rewards import Rewards, outcome_terms, potential, step_terms
-from rocket_env import FEATURES, RocketLanderEnv
-from stages import BUILTIN_STAGES, FixedStart
+from ai.evaluate import evaluate
+from sim.physics import DRY_MASS, MAX_THRUST, PAD_WIDTH, SAFE_SPEED, Rocket, StartSettings
+from ai.pilots import Autopilot, EngineOffPilot, Pilot, RandomPilot
+from ai.rewards import Rewards, outcome_terms, potential, step_terms
+from ai.rocket_env import FEATURES, RocketLanderEnv
+from sim.stages import BUILTIN_STAGES, FixedStart
 
 
 # --- Pilots that end episodes in particular ways ---------------------------------------------

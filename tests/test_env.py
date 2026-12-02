@@ -12,10 +12,10 @@ import numpy as np
 import pytest
 from gymnasium.utils.env_checker import check_env
 
-from physics import DT, DRY_MASS, MAX_THRUST, StartSettings
-from scene import HEIGHT, WIDTH
-from stages import BUILTIN_STAGES
-from rocket_env import (
+from sim.physics import DT, DRY_MASS, MAX_THRUST, StartSettings
+from game.scene import HEIGHT, WIDTH
+from sim.stages import BUILTIN_STAGES
+from ai.rocket_env import (
     DECISION_FRAMES, DEFAULT_FEATURES, FEATURES, MAX_DISTANCE, OBSERVATION_LIMIT, TIME_LIMIT,
     RocketLanderEnv,
     observe, to_controls,
@@ -225,7 +225,7 @@ def test_info_tells_how_it_is_going():
 
 def test_without_a_render_mode_nothing_is_drawn_and_pygame_never_loads():
     # A fresh Python, so pygame can't already be loaded by another test.
-    code = ("import sys; from rocket_env import RocketLanderEnv; env = RocketLanderEnv(); "
+    code = ("import sys; from ai.rocket_env import RocketLanderEnv; env = RocketLanderEnv(); "
             "env.reset(); env.step(env.action_space.sample()); "
             "print(env.render(), 'pygame' in sys.modules)")
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,

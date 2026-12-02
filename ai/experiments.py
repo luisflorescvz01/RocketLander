@@ -1,7 +1,7 @@
 """Compare trained pilots: how fast each one learned, and how well it flies in the end.
 
-Run it with:  .\\.venv\\Scripts\\python.exe experiments.py b64-s0 b256-s0 b1024-s0
-All options:  .\\.venv\\Scripts\\python.exe experiments.py --help
+Run it with:  .\\.venv\\Scripts\\python.exe -m ai.experiments b64-s0 b256-s0 b1024-s0
+All options:  .\\.venv\\Scripts\\python.exe -m ai.experiments --help
 
 It reads each pilot's checkpoint tests from its manifest (the learning curve), then gives
 every pilot the same final exam: many fresh starts it has never seen, all from one seed.
@@ -12,12 +12,12 @@ flies every pilot on Gentle's starts at gravities inside and outside its trainin
 
 import argparse
 
-from evaluate import compare, evaluate
-from pilot_store import load_manifest
-from pilots import TrainedPilot
-from physics import StartSettings
-from stages import BUILTIN_STAGES, Stage, is_range
-from train import lessons
+from ai.evaluate import compare, evaluate
+from ai.pilot_store import load_manifest
+from ai.pilots import TrainedPilot
+from sim.physics import StartSettings
+from sim.stages import BUILTIN_STAGES, Stage, is_range
+from ai.train import lessons
 
 EXAM_SEED = 2000             # Neither training (0, 1, ...) nor checkpoint tests (1000) use it.
 

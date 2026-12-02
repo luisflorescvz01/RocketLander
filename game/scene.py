@@ -8,8 +8,8 @@ import math
 
 import pygame
 
-from art import draw_rocket
-from physics import ROCKET_HEIGHT, PAD_X, PAD_WIDTH
+from game.art import draw_rocket
+from sim.physics import ROCKET_HEIGHT, PAD_X, PAD_WIDTH
 
 # --- Settings -------------------------------------------------------------
 WIDTH, HEIGHT = 1280, 720    # Window size in pixels.

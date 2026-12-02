@@ -4,12 +4,12 @@ import dataclasses
 
 import pygame
 
-from fields import FIELDS, GRAVITY_PRESETS
-from hud import (
+from sim.fields import FIELDS, GRAVITY_PRESETS
+from game.hud import (
     MARGIN, PANEL_WIDTH, PADDING, ROW_HEIGHT, DANGER_COLOR, GOOD_COLOR, HEADER_COLOR,
     LABEL_COLOR, VALUE_COLOR, header, panel, row,
 )
-from physics import DRY_MASS, MAX_THRUST, StartSettings
+from sim.physics import DRY_MASS, MAX_THRUST, StartSettings
 
 MENU_WIDTH = MARGIN + PANEL_WIDTH + MARGIN   # Screen width the menu takes, from the left edge.
 BUTTON_HEIGHT = 44
