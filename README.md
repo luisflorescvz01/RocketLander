@@ -192,6 +192,12 @@ is, and its steps keep counting from where the first lesson ended, so its learni
 carries on. `pilot.json` lists its `lessons`: each stage it trained on, and the step it
 ended at.
 
+`train()` can also be followed and stopped from elsewhere (the Training Lab does this):
+`report` receives plain messages as training goes (started, progress after each round with
+the episodes that ended, every checkpoint test, saved), and setting `stop` ends training at
+the next step. A stopped pilot is still tested and saved, as it was when it stopped; its
+manifest says `stopped_early`.
+
 The `pilots/` and `runs/` folders are kept out of git: each pilot can be trained again from
 its manifest.
 
@@ -373,6 +379,7 @@ star marks the gravities inside its training range; the others test generalizati
 | `test_rewards.py` | Automated checks that the rewards want what we want. |
 | `test_learning.py` | Checks that Stable-Baselines3 works with the environment. |
 | `test_pilot_store.py` | Automated checks for training, saving and loading pilots. |
+| `test_train_reports.py` | Automated checks for training's messages, and stopping it early. |
 | `test_experiments.py` | Automated checks for `experiments.py`, and the whole pipeline. |
 | `test_screens.py` | Automated checks for moving between screens, and the Home screen. |
 | `test_charts.py` | Automated checks for chart scaling, ticks and labels. |

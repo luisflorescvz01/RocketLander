@@ -109,10 +109,11 @@ class Checkpoints(BaseCallback):
     guess on the same seeded starts every time, so the results can be compared directly.
     """
 
-    def __init__(self, every, folder, stage, episodes, show=True):
+    def __init__(self, every, folder, stage, episodes, show=True, report=None):
         super().__init__()
         self.every, self.folder, self.stage, self.episodes = every, folder, stage, episodes
         self.show = show
+        self.report = report     # A function to tell each test to, or None.
         self.next_check = every
         self.results = []            # One {"steps", "landed", "crashed", "reward"} per test.
 
@@ -144,6 +145,8 @@ class Checkpoints(BaseCallback):
                   "crashed": report.rate("crashed"),
                   "reward": round(report.mean(r.reward for r in report.results), 1)}
         self.results.append(result)
+        if self.report:
+            self.report({"kind": "test", **result})
         self.logger.record("evaluation/landed", result["landed"])
         self.logger.record("evaluation/crashed", result["crashed"])
         self.logger.record("evaluation/reward", result["reward"])
@@ -157,9 +160,54 @@ class Checkpoints(BaseCallback):
         return max(self.results, key=lambda result: (result["landed"], result["reward"]))
 
 
+class Reporter(BaseCallback):
+    """Tells someone else how training is going, and stops it when they ask.
+
+    report: a function that takes one message, a plain dictionary (so it can be sent to
+    another process). Messages, in order:
+        {"kind": "started", "steps": ..., "goal": ...}            once, at the start
+        {"kind": "progress", "steps": ..., "seconds": ...,
+         "episodes": [(outcome, total reward), ...]}               after each round
+        {"kind": "test", "steps": ..., "landed": ..., ...}        after each checkpoint test
+        {"kind": "saved", "name": ..., "steps": ..., ...}         once, at the very end
+    (train() sends the last one.) The episodes are the ones that ended during that round.
+
+    stop: anything with an is_set() method, like a threading.Event or a
+    multiprocessing.Event. Once it's set, training stops at the next step, and train()
+    still tests and saves the network as it is then.
+    """
+
+    def __init__(self, report, stop, goal):
+        super().__init__()
+        self.report = report or (lambda message: None)
+        self.stop = stop
+        self.goal = goal         # The step count training is aiming for.
+        self.finished = []       # Episodes that ended since the last progress message.
+        self.stopped = False
+        self.start = time.perf_counter()
+
+    def _on_training_start(self):
+        self.report({"kind": "started", "steps": int(self.num_timesteps), "goal": self.goal})
+
+    def _on_step(self):
+        for done, info in zip(self.locals["dones"], self.locals["infos"]):
+            if done:
+                self.finished.append((info["outcome"], round(float(info["episode"]["r"]), 1)))
+        if self.stop is not None and self.stop.is_set():
+            self.stopped = True
+            return False         # Stable-Baselines3 stops learning when a callback says so.
+        return True
+
+    def _on_rollout_end(self):
+        self.report({"kind": "progress", "steps": int(self.num_timesteps),
+                     "seconds": round(time.perf_counter() - self.start, 1),
+                     "episodes": self.finished})
+        self.finished = []
+
+
 def train(name, stage, steps, seed=0, envs=8, folder=PILOTS_FOLDER, overwrite=False, quiet=False,
           charts=None, checkpoint_every=50_000, test_episodes=50, keep="last", processes=False,
-          ppo=None, start_from=None):
+          ppo=None, start_from=None, report=None, stop=None):
     """Train a new pilot and save it. Returns the folder it was saved in.
 
     processes: fly each rocket in its own process, so several CPU cores share the flying.
@@ -172,6 +220,8 @@ def train(name, stage, steps, seed=0, envs=8, folder=PILOTS_FOLDER, overwrite=Fa
     checkpoint_every: save and test the network this often, in steps.
     keep: "last" keeps the network as it is at the end; "best" keeps the checkpoint that
     tested best (training can get worse again near the end).
+    report, stop: for following and stopping training from elsewhere, like the Training
+    Lab. See Reporter. A stopped pilot is saved all the same, as it was when it stopped.
     """
     check_name(name)
     parent = None
@@ -209,11 +259,16 @@ def train(name, stage, steps, seed=0, envs=8, folder=PILOTS_FOLDER, overwrite=Fa
                          seed=seed, tensorboard_log=charts, **ppo)
         ppo = {**parent.get("ppo", {}), **ppo}     # Older pilots didn't record it.
     started = time.perf_counter()
-    checkpoints = Checkpoints(checkpoint_every, target, stage, test_episodes, show=not quiet)
+    checkpoints = Checkpoints(checkpoint_every, target, stage, test_episodes, show=not quiet,
+                              report=report)
+    goal = steps + (0 if parent is None else model.num_timesteps)
+    reporter = Reporter(report, stop, goal)
     # tb_log_name: this run's name in TensorBoard (a number is added if it's used already).
     # reset_num_timesteps=False: a continued pilot keeps counting from its saved steps, so
     # its learning curve carries on where the earlier lesson ended.
-    model.learn(steps, callback=[Progress(steps, envs, show=not quiet), checkpoints],
+    # Callbacks run in this order. The reporter goes first, so "started" is always the first
+    # message: a continued pilot's starting test comes right after it, not before.
+    model.learn(steps, callback=[reporter, Progress(steps, envs, show=not quiet), checkpoints],
                 tb_log_name=name, reset_num_timesteps=parent is None)
     seconds = time.perf_counter() - started
     env.close()                      # Ends the rockets' processes, if there are any.
@@ -245,12 +300,18 @@ def train(name, stage, steps, seed=0, envs=8, folder=PILOTS_FOLDER, overwrite=Fa
         "tests": checkpoints.results,        # Every checkpoint test, in order.
         "kept": kept_steps,
         "start_from": start_from,
+        "stopped_early": reporter.stopped,   # Stopped before reaching its goal.
         # Every stage this network has trained on, in order, and the step count each lesson
         # ended at. A pilot trained from scratch has a single lesson.
         "lessons": lessons(parent) + [{"stage": stage.name, "steps": int(kept_steps)}],
     }
     # The folder already exists (it holds the checkpoints), and was checked at the start.
-    return save_pilot(model, manifest, folder, overwrite=True)
+    saved = save_pilot(model, manifest, folder, overwrite=True)
+    if report:
+        report({"kind": "saved", "name": name, "steps": manifest["steps"],
+                "kept": manifest["kept"], "stopped_early": reporter.stopped,
+                "seconds": manifest["training_seconds"]})
+    return saved
 
 
 # Command-line defaults, chosen by the step 23 experiments (experiments.py): batch 256 learned
