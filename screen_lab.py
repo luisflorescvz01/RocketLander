@@ -5,7 +5,9 @@ On the left, the setup: the pilot's name, the stage, how many steps, a pilot to 
 in its own process, so the window stays smooth). On the right, how it's going, worked out
 by TrainingProgress from the job's messages: the numbers at the top, then charts of the
 landed rate and the reward over the whole training, the checkpoint tests, and a strip of
-the latest episodes' outcomes. STOP ends training early: the pilot so far is still tested
+the latest episodes' outcomes. Beside them, the newest checkpoint flies the stage: each
+time a checkpoint is tested, its network takes over (loaded in a background thread, since
+the first one loads PyTorch). STOP ends training early: the pilot so far is still tested
 and saved.
 
 Training goes on if you leave the Lab, and the Lab catches up on its messages when you're
@@ -13,6 +15,7 @@ back. Closing the game stops it cleanly (see close()): the pilot is saved, and n
 is left running unseen.
 """
 
+import threading
 import time
 
 import pygame
@@ -23,8 +26,9 @@ from hud import (
     OFF_PAD_COLOR, PADDING, TRACK_COLOR, VALUE_COLOR, WARN_COLOR, draw_controls, header, panel,
     wrap,
 )
-from pilot_store import NAME_PATTERN, PILOTS_FOLDER, list_pilots, pilot_folder
-from scene import GROUND_COLOR, GROUND_Y, SKY_COLOR, WIDTH
+from pilot_store import NAME_PATTERN, PILOTS_FOLDER, checkpoint_path, list_pilots, pilot_folder
+from scene import GROUND_COLOR, GROUND_Y, HEIGHT, SKY_COLOR, WIDTH, Camera, draw_scene
+from screen_watch import Watcher
 from screens import Screen
 from stage_store import STAGES_FOLDER, all_stages
 from training_job import TrainingJob
@@ -49,6 +53,9 @@ TEST_LINE_COLOR = LANDED_COLOR               # ...than the checkpoint tests on t
 REWARD_LINE_COLOR = (225, 140, 50)
 OUTCOME_COLORS = {"landed": LANDED_COLOR, "off_pad": OFF_PAD_COLOR, "crashed": CRASHED_COLOR,
                   "out_of_bounds": (140, 100, 165), "timeout": (160, 170, 175)}
+
+VIEW_SPEED = 2              # The viewport flies twice as fast as real time: more episodes.
+VIEW_HEIGHT = round((VIEW_WIDTH - 2 * PADDING) * HEIGHT / WIDTH)   # The window's shape.
 
 STEP_CHOICES = [100_000, 250_000, 500_000, 1_000_000, 2_000_000, 5_000_000]
 # How the Lab trains: the command line's defaults, chosen by the step 23 experiments.
@@ -77,6 +84,15 @@ def strip_bars(outcomes, rect, capacity=STRIP):
             for i, outcome in enumerate(outcomes)]
 
 
+def load_network(path, steps):
+    """A pilot flown by the network saved at `path`. Imports PyTorch (slow the first time)."""
+    from stable_baselines3 import PPO
+
+    from pilots import NetworkPilot
+
+    return NetworkPilot(PPO.load(path, device="cpu"), name=f"{steps:,} steps")
+
+
 def first_free_name(folder=PILOTS_FOLDER):
     """RL-01, RL-02, ...: the first one no pilot has yet."""
     taken = set(list_pilots(folder))
@@ -89,11 +105,15 @@ def first_free_name(folder=PILOTS_FOLDER):
 class LabScreen(Screen):
 
     def __init__(self, app, folder=PILOTS_FOLDER, stages_folder=STAGES_FOLDER,
-                 make_job=TrainingJob):
+                 make_job=TrainingJob, load_checkpoint=load_network):
         super().__init__(app)
         self.folder = folder
         self.stages_folder = stages_folder
-        self.make_job = make_job     # Tests give a stand-in, to run without a real process.
+        self.make_job = make_job     # Tests give a stand-in, to run without a real process...
+        self.load_checkpoint = load_checkpoint   # ...and one for loading a network.
+        self.view_camera = Camera()
+        self.view_picture = None     # The viewport is drawn full size here, then scaled down.
+        self.clear_view()
         self.job = None
         self.progress = None
         self.stopping = False
@@ -154,6 +174,7 @@ class LabScreen(Screen):
             return
         self.job = self.make_job(**self.settings())
         self.job.start()
+        self.clear_view()
         self.progress = TrainingProgress()
         self.stopping = False
         self.name_box.focused = False
@@ -171,7 +192,20 @@ class LabScreen(Screen):
         """After a training has ended: set up the next one."""
         if self.job is not None and self.progress.finished:
             self.job, self.progress = None, None
+            self.clear_view()
             self.reset_setup(keep_choices=True)
+
+    def prepare(self, start_from, stage_name):
+        """Set up a training that continues `start_from` on a stage (TRAIN MORE, from the
+        Pilots screen). Only between trainings."""
+        if self.job is not None:
+            return False
+        self.reset_setup(keep_choices=True)
+        for name, value in (("start_from", start_from), ("stage", stage_name)):
+            values, _ = self.choices[name]
+            if value in values:
+                self.choices[name] = (values, values.index(value))
+        return True
 
     def see_pilots(self):
         pilots = self.app.screens["pilots"]
@@ -184,6 +218,54 @@ class LabScreen(Screen):
     def update(self):
         if self.job is not None and not self.progress.finished:
             self.progress.add_all(self.job.poll())
+        if self.job is not None:
+            self.update_view()
+
+    # --- The viewport: the newest checkpoint, flying ---------------------------------------------
+
+    def clear_view(self):
+        self.view = None         # A Watcher flying the newest network loaded so far...
+        self.view_steps = None   # ...the network's step count...
+        self.wanted = None       # ...the newest one asked for...
+        self.loading = False     # ...whether it's loading now...
+        self.loaded = None       # ...(steps, pilot), once loaded, for update_view() to take...
+        self.waiting = None      # ...or held until the current episode ends.
+        self.view_problem = None
+
+    def update_view(self):
+        latest = self.progress.latest_test()
+        if latest and latest["steps"] != self.wanted and not self.loading:
+            self.load_in_background(latest["steps"])
+        if self.loaded is not None:
+            self.waiting, self.loaded = self.loaded, None
+        if self.waiting is not None and (self.view is None or self.view.outcome is not None):
+            # The first network flies at once; later ones take over between episodes.
+            steps, pilot = self.waiting
+            self.waiting = None
+            if self.view is None:
+                self.view = Watcher(pilot, self.job.settings["stage"])
+                self.view.speed = VIEW_SPEED
+            else:
+                self.view.pilot = pilot          # Used from the next episode on...
+                self.view.tally.clear()          # ...which is counted for it alone.
+            self.view_steps = steps
+        if self.view is not None:
+            self.view.frame()
+
+    def load_in_background(self, steps):
+        """Load the network tested at `steps` in a thread: the window goes on meanwhile."""
+        self.wanted, self.loading = steps, True
+        path = checkpoint_path(self.job.settings["name"], steps, self.folder)
+
+        def work():
+            try:
+                self.loaded = (steps, self.load_checkpoint(path, steps))
+            except Exception as problem:     # Shown in the viewport, not a crash.
+                self.view_problem = f"Can't load the network: {problem}"
+            finally:
+                self.loading = False
+
+        threading.Thread(target=work, daemon=True).start()
 
     def close(self):
         """The game is closing. A training still running is stopped and given time to save
@@ -401,11 +483,54 @@ class LabScreen(Screen):
             x = x + 14 + label.get_width() + 16
 
     def draw_view(self, surface, fonts):
-        """Right of the charts: where the newest checkpoint will fly (part 3)."""
+        """Right of the charts: the newest checkpoint, flying the training's stage."""
         panel(surface, VIEW_LEFT, LEARN_TOP, LEARN_HEIGHT, VIEW_WIDTH)
-        header(surface, fonts, VIEW_LEFT, LEARN_TOP + 4, "NEWEST CHECKPOINT", width=VIEW_WIDTH)
-        for i, line in enumerate(wrap("Coming in part 3: the newest tested network, flying "
-                                      "the stage as it learns.", fonts["label"],
-                                      VIEW_WIDTH - 2 * PADDING)):
-            surface.blit(fonts["label"].render(line, True, LABEL_COLOR),
-                         (VIEW_LEFT + PADDING, LEARN_TOP + 40 + 20 * i))
+        view = self.view
+        header(surface, fonts, VIEW_LEFT, LEARN_TOP + 4, "NEWEST CHECKPOINT",
+               f"{VIEW_SPEED}x SPEED" if view else "", width=VIEW_WIDTH)
+        left, width = VIEW_LEFT + PADDING, VIEW_WIDTH - 2 * PADDING
+        screen = pygame.Rect(left, LEARN_TOP + 32, width, VIEW_HEIGHT)
+        pygame.draw.rect(surface, TRACK_COLOR, screen)
+        if view is None:
+            if self.view_problem:
+                text, color = self.view_problem, DANGER_COLOR
+            elif self.loading:
+                text, color = "Loading the newest network...", LABEL_COLOR
+            else:
+                text, color = ("Each checkpoint (every 50,000 steps) flies here once it has "
+                               "been tested: you see the pilot learn."), LABEL_COLOR
+            for i, line in enumerate(wrap(text, fonts["label"], width - 16)):
+                image = fonts["label"].render(line, True, color)
+                surface.blit(image, (screen.x + 8, screen.y + 8 + 20 * i))
+            return
+        # The whole scene drawn at full size, off screen, then scaled into the viewport.
+        if self.view_picture is None:
+            self.view_picture = pygame.Surface((WIDTH, HEIGHT))
+        self.view_camera.follow(view.rocket)
+        draw_scene(self.view_picture, self.view_camera, view.rocket, view.explosion, None, 0)
+        surface.blit(pygame.transform.smoothscale(self.view_picture, screen.size), screen)
+        if view.outcome is not None:
+            image = fonts["value"].render(view.outcome.replace("_", " ").upper(), True,
+                                          OUTCOME_COLORS[view.outcome])
+            surface.blit(image, image.get_rect(midtop=(screen.centerx, screen.y + 6)))
+
+        test = next((t for t in self.progress.tests if t["steps"] == self.view_steps), None)
+        tally = view.tally
+        rows = [("Network", f"from {self.view_steps:,} steps"),
+                ("Its test", f"{test['landed']:.0%} landed" if test else "-"),
+                ("Stage", self.job.settings["stage"].name),
+                ("Watched", f"{sum(tally.values())} episodes"),
+                ("  landed", f"{tally['landed']}"),
+                ("  off pad", f"{tally['off_pad']}"),
+                ("  crashed", f"{tally['crashed'] + tally['out_of_bounds']}")]
+        y = screen.bottom + 12
+        for label, value in rows:
+            surface.blit(fonts["label"].render(label, True, LABEL_COLOR), (left, y))
+            image = fonts["value"].render(value, True, VALUE_COLOR)
+            surface.blit(image, image.get_rect(topright=(left + width, y + 1)))
+            y = y + 22
+        if self.waiting is not None:
+            note = f"Next: the network from {self.waiting[0]:,} steps, after this episode."
+            for line in wrap(note, fonts["header"], width):
+                surface.blit(fonts["header"].render(line, True, LABEL_COLOR), (left, y + 4))
+                y = y + 16

@@ -24,7 +24,9 @@ name, the stage, the steps, a pilot to start from, which network to keep, the se
 press START: training runs in its own process, 12 rockets at once, while the Lab shows
 how far along it is, the time left, and charts over the whole training: the landed
 rate (a line for training, dots for the checkpoint tests), the average reward, and a
-strip of the latest 200 episodes, colored by how each one ended. STOP ends it early and
+strip of the latest 200 episodes, colored by how each one ended. Beside them, the newest
+checkpoint flies the training's stage: each time a checkpoint is tested, its network takes
+over at the next episode, so you see the pilot learn. STOP ends it early and
 still saves the pilot so far. Training goes on if you leave the Lab, and closing the
 game stops it cleanly, saving the pilot.
 
@@ -36,7 +38,8 @@ panel tallies how the episodes ended; they're the same episodes `evaluate.py --s
 counts. EVALUATE gives it a fair test on the chosen stage: 100 episodes from the same
 starts as `evaluate.py --seed 0`, flown a few milliseconds per frame so the window stays
 smooth, then a bar per outcome and the averages. Each pilot and stage keeps its last
-result while the game runs. TRAIN MORE arrives with the Training Lab (step 30).
+result while the game runs. TRAIN MORE opens the Training Lab set up to continue the
+pilot on the chosen stage.
 DELETE removes a pilot and its checkpoints, after a second press.
 
 Stages lists every stage. Built-in ones are look-only (COPY makes your own); yours can be

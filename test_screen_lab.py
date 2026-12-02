@@ -16,6 +16,7 @@ import pytest
 import screen_lab
 from main import make_app
 from pilot_store import PILOT_FORMAT, list_pilots, load_manifest, pilot_folder
+from pilots import Autopilot
 from scene import HEIGHT, WIDTH
 from screen_lab import (
     OUTCOME_COLORS, LabScreen, first_free_name, pilot_name_problem, strip_bars,
@@ -65,14 +66,27 @@ def write(folder, name):
     (pilot_folder(name, folder) / "pilot.json").write_text(json.dumps(manifest))
 
 
+def stand_in_network(path, steps):
+    """Loads no network: the autopilot flies instead, named after the steps (no PyTorch)."""
+    loaded.append((path, steps))
+    pilot = Autopilot()
+    pilot.name = f"{steps} steps"
+    return pilot
+
+
+loaded = []                  # Every (path, steps) the stand-in was asked to load.
+
+
 @pytest.fixture
 def lab(tmp_path):
     pygame.init()
     FakeJob.made = []
+    loaded.clear()
     write(tmp_path, "RL-01")
     app = make_app()
     app.add("pilots", PilotsScreen(app, tmp_path, tmp_path / "stages"))
-    app.add("lab", LabScreen(app, tmp_path, tmp_path / "stages", make_job=FakeJob))
+    app.add("lab", LabScreen(app, tmp_path, tmp_path / "stages", make_job=FakeJob,
+                             load_checkpoint=stand_in_network))
     app.show("lab")
     return app.current
 
@@ -250,6 +264,12 @@ def test_a_real_training_from_start_to_the_pilots_screen(tmp_path, monkeypatch):
     assert lab.progress.status == "saved", lab.progress.error
     assert list_pilots(tmp_path) == ["RL-01"]
     assert load_manifest("RL-01", tmp_path)["steps"] == 2048
+    # The final test's network is loaded (in a thread, with PyTorch) and flies.
+    deadline = time.monotonic() + 120
+    while lab.view is None and lab.view_problem is None and time.monotonic() < deadline:
+        frame(lab)
+        time.sleep(0.02)
+    assert lab.view_problem is None and lab.view_steps == 2048
     lab.see_pilots()
     assert app.current.selected() == "RL-01"
 
@@ -305,3 +325,68 @@ def test_before_training_the_charts_show_the_steps_chosen(lab, monkeypatch):
                         lambda *args, **kwargs: seen.append(args[4]) or real_draw_chart(*args, **kwargs))
     frame(lab)
     assert (seen[0].x_low, seen[0].x_high) == (0, 1_000_000)
+
+
+# --- The viewport ----------------------------------------------------------------------------------
+
+def frames_until(lab, condition, limit=2000):
+    import time
+
+    for _ in range(limit):
+        frame(lab)
+        if condition():
+            return
+        time.sleep(0.001)                             # Room for the loading thread.
+    raise AssertionError("it never happened")
+
+
+def test_the_newest_tested_checkpoint_flies_the_training_stage(lab, tmp_path):
+    lab.change("stage", +1)                           # Gentle -> Anywhere
+    lab.start()
+    frames_until(lab, lambda: lab.view is not None)   # After the test at 50,000 steps.
+    assert loaded == [(tmp_path / "RL-02" / "checkpoints" / "000050000.zip", 50_000)]
+    assert lab.view_steps == 50_000 and lab.view.stage.name == "Anywhere"
+    assert lab.view.speed == 2
+    time_before = lab.view.rocket.time
+    frame(lab)
+    assert lab.view.rocket.time > time_before          # It flies, frame by frame.
+
+
+def test_a_newer_network_takes_over_between_episodes(lab):
+    lab.start()
+    frames_until(lab, lambda: lab.view is not None)
+    lab.job.batches.append([{"kind": "test", "steps": 100_000, "landed": 0.7,
+                             "crashed": 0.0, "reward": 90.0}])
+    frames_until(lab, lambda: lab.waiting is not None)
+    assert lab.view_steps == 50_000                   # Mid-flight: the old one flies on...
+    frames_until(lab, lambda: lab.view_steps == 100_000, limit=20_000)
+    assert lab.view.pilot.name == "100000 steps"      # ...until its episode has ended.
+    assert sum(lab.view.tally.values()) == 0          # A fresh tally, for the new network.
+
+
+def test_a_network_that_cant_load_says_so(lab):
+    def broken(path, steps):
+        raise FileNotFoundError("no such file")
+
+    lab.load_checkpoint = broken
+    lab.start()
+    frames_until(lab, lambda: lab.view_problem is not None)
+    assert "no such file" in lab.view_problem and lab.view is None
+    frame(lab)                                        # Drawn, not a crash.
+
+
+def test_a_new_training_clears_the_viewport(lab, tmp_path):
+    lab.start()
+    frames_until(lab, lambda: lab.view is not None)
+    lab.stop()
+    frames_until(lab, lambda: lab.progress.finished)
+    write(tmp_path, "RL-02")
+    lab.new_training()
+    assert lab.view is None and lab.wanted is None
+
+
+def test_prepare_sets_up_a_continued_training_only_between_trainings(lab):
+    assert lab.prepare("RL-01", "Mars")
+    assert lab.value("start_from") == "RL-01" and lab.value("stage") == "Mars"
+    lab.start()
+    assert not lab.prepare("RL-01", "Moon") and lab.value("stage") == "Mars"
