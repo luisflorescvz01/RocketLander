@@ -246,6 +246,42 @@ seeds each, with `--keep best`:
   every gravity left it good at none of them yet.
 - Classic is a single start, so each pilot either always lands it or never does.
 
+Given another 1M steps with `--start-from` (`worlds2`), the generalist catches up:
+
+| Landed | Classic | Gentle | Anywhere | Mars | Moon | Worlds |
+| --- | --- | --- | --- | --- | --- | --- |
+| worlds2-s0 | 100% | 100% | 92% | 99% | 68% | 96%* |
+| worlds2-s1 | 100% | 100% | 94% | 97% | 70% | 96%* |
+
+### Gravities a pilot never saw
+
+`--gravity-sweep` flies each pilot on Gentle's starts at gravities from 1 to 15 m/s². A
+star marks the gravities inside its training range; the others test generalization.
+
+```powershell
+.\.venv\Scripts\python.exe experiments.py b256-s0 moon-s0 worlds-s0 worlds2-s0 --gravity-sweep
+```
+
+| Landed | 1.0 | 1.62 | 2.5 | 3.71 | 5.0 | 7.5 | 9.81 | 12.0 | 15.0 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| b256-s0 (Earth) | 2% | 12% | 43% | 89% | 100% | 100% | 100%* | 100% | 0% |
+| b256-s1 (Earth) | 0% | 0% | 0% | 80% | 100% | 100% | 100%* | 72% | 0% |
+| moon-s0 | 36% | 52%* | 70% | 82% | 84% | 76% | 66% | 62% | 0% |
+| moon-s1 | 44% | 56%* | 70% | 80% | 82% | 80% | 0% | 0% | 0% |
+| worlds-s0 (1M) | 50% | 56%* | 64%* | 78%* | 92%* | 100%* | 55%* | 0% | 0% |
+| worlds-s1 (1M) | 51% | 59%* | 62%* | 72%* | 84%* | 96%* | 52%* | 0% | 0% |
+| worlds2-s0 (2M) | 50% | 68%* | 84%* | 99%* | 100%* | 100%* | 100%* | 100% | 100% |
+| worlds2-s1 (2M) | 48% | 70%* | 87%* | 97%* | 100%* | 100%* | 100%* | 100% | 100% |
+
+- A pilot that only knew one gravity copes with nearby ones and fails far away, in both
+  directions: Earth pilots fail on the Moon, Moon pilots fail on Earth.
+- The 2M generalist lands every gravity from Mars up, including 12 and 15, which it never
+  saw: having learned how gravity changes the flight, it can stretch that a little beyond
+  its range (extrapolation). The 1M generalist couldn't: it hadn't really learned it yet.
+- Below its range (1.0) every pilot is at 50% or worse, and the Moon is still the weakest
+  world inside it: low gravity is the hard direction, with the same land-beside-the-pad
+  habit as the Moon specialists.
+
 ## Files
 
 | File | What it does |
