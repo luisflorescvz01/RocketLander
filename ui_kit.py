@@ -283,9 +283,6 @@ class ListView:
 
 # --- ValueEditor -------------------------------------------------------------------------------
 
-MODES = ["default", "fixed", "range"]
-
-
 class ValueEditor:
     """One start setting (a Field from fields.py) for a stage: left at its default, set to a
     fixed value, or a random range from low to high.

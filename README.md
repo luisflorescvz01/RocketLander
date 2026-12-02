@@ -16,46 +16,18 @@ python -m venv .venv
 .\.venv\Scripts\python.exe main.py
 ```
 
-The game opens on the Home screen: Fly (to fly the rocket yourself), the Training Lab,
-Pilots, and Stages. Esc on Home quits.
+The game opens on the Home screen, with a choice for each part of it. Esc goes back one
+screen; on Home, it quits.
 
-The Training Lab trains a new pilot without leaving the game. Set it up on the left (its
-name, the stage, the steps, a pilot to start from, which network to keep, the seed) and
-press START: training runs in its own process, 12 rockets at once, while the Lab shows
-how far along it is, the time left, and charts over the whole training: the landed
-rate (a line for training, dots for the checkpoint tests), the average reward, and a
-strip of the latest 200 episodes, colored by how each one ended. Beside them, the newest
-checkpoint flies the training's stage: each time a checkpoint is tested, its network takes
-over at the next episode, so you see the pilot learn. STOP ends it early and
-still saves the pilot so far. Training goes on if you leave the Lab, and closing the
-game stops it cleanly, saving the pilot.
+### Fly
 
-Pilots lists every saved pilot with how it was trained (its stages and steps, the network
-that was kept, its settings) and a chart of its checkpoint tests. WATCH (or Enter) shows
-it flying, live, on any stage: its own to begin with, ← and → for another. While
-watching, Space pauses, N skips to the next episode, F speeds it up (1x to 8x), and a
-panel tallies how the episodes ended; they're the same episodes `evaluate.py --seed 0`
-counts. EVALUATE gives it a fair test on the chosen stage: 100 episodes from the same
-starts as `evaluate.py --seed 0`, flown a few milliseconds per frame so the window stays
-smooth, then a bar per outcome and the averages. Each pilot and stage keeps its last
-result while the game runs. TRAIN MORE opens the Training Lab set up to continue the
-pilot on the chosen stage.
-DELETE removes a pilot and its checkpoints, after a second press.
+Fly the rocket yourself. A menu first sets how the flight starts: altitude, distance from
+the pad, vertical and sideways speed, tilt, fuel, and gravity (with Moon, Mars and Earth
+presets). Use the arrow keys or the mouse, then press Start, Space or Enter.
 
-Stages lists every stage. Built-in ones are look-only (COPY makes your own); yours can be
-changed, renamed and deleted. Each setting is left at its default, fixed, or a random range:
-click its chip to switch. Leaving unsaved changes, or deleting, takes a second press. The
-preview on the right shows a dozen starts the stage can give, with arrows for where each
-one drifts, and lists the settings a picture can't show (fuel, gravity); NEW SAMPLES draws
-another dozen.
-
-Fly opens on a menu where you choose how the flight starts: altitude, distance from the
-pad, vertical and sideways speed, tilt, fuel, and gravity (with Moon, Mars and Earth presets).
-Use the arrow keys or the mouse, then press Start, Space or Enter.
-
-In flight, W / S raise and lower the throttle, Z sets it to full and X cuts it, A / D swivel
-the engine nozzle. Space pauses, R restarts with the same settings, M goes back to the menu,
-Esc goes back to Home. The panels show the flight data, and turn amber or red when a value gets
+In flight, W / S raise and lower the throttle, Z sets it to full and X cuts it, A / D
+swivel the engine nozzle. Space pauses, R restarts with the same settings, M goes back to
+the menu. The panels show the flight data, and turn amber or red when a value gets
 dangerous for landing.
 
 Bring the booster down onto the striped pad and settle on both legs. The legs start
@@ -63,6 +35,44 @@ folded and swing open by themselves below 20 m, taking 1.5 s, so come down slowl
 for them to finish. A foot touching down faster than 5 m/s breaks its leg, which then
 holds nothing up. The body holds the fuel, so it explodes if it hits the ground at 8 m/s
 or more, whether straight down or by toppling over after a leg gives out.
+
+### Training Lab
+
+Train a new pilot without leaving the game. Set it up on the left (its name, the stage,
+the steps, a pilot to start from, which network to keep, the seed) and press START.
+Training runs in its own process, 12 rockets at once, while the Lab shows:
+
+- how far along it is, the time left, and the latest and best checkpoint tests;
+- charts over the whole training: the landed rate (a line for training, dots for the
+  checkpoint tests) and the average reward;
+- a strip of the latest 200 episodes, colored by how each one ended;
+- the newest checkpoint, flying the training's stage: each time a checkpoint is tested,
+  its network takes over at the next episode, so you see the pilot learn.
+
+STOP ends training early and still saves the pilot so far. Training goes on if you leave
+the Lab, and closing the game stops it cleanly, saving the pilot.
+
+### Pilots
+
+Every saved pilot, with how it was trained (its stages and steps, the network that was
+kept, its settings) and a chart of its checkpoint tests. On the stage chosen at the
+bottom (its own to begin with, ← and → for another):
+
+- WATCH (or Enter) shows it flying, live. Space pauses, N skips to the next episode,
+  F speeds it up (1x to 8x), and a panel tallies how the episodes ended.
+- EVALUATE gives it a fair test: 100 episodes from the same starts as
+  `evaluate.py --seed 0`, then a bar per outcome and the averages.
+- TRAIN MORE opens the Training Lab, set up to continue it.
+- DELETE removes it and its checkpoints, after a second press.
+
+### Stages
+
+Every stage. Built-in ones are look-only (COPY makes your own); yours can be changed,
+renamed and deleted. Each setting is left at its default, fixed, or a random range: click
+its chip to switch. The preview shows a dozen starts the stage can give, with arrows for
+where each one drifts, and lists the settings a picture can't show (fuel, gravity). Your
+stages are saved in `stages/`, and every command takes them by name. Leaving unsaved
+changes, or deleting, takes a second press.
 
 ## Run the tests
 
@@ -402,6 +412,7 @@ star marks the gravities inside its training range; the others test generalizati
 | `test_training_job.py` | Automated checks for training in another process. |
 | `test_train_reports.py` | Automated checks for training's messages, and stopping it early. |
 | `test_experiments.py` | Automated checks for `experiments.py`, and the whole pipeline. |
+| `test_game.py` | One player's whole session: a stage, a training, a test, a flight. |
 | `test_screens.py` | Automated checks for moving between screens, and the Home screen. |
 | `test_charts.py` | Automated checks for chart scaling, ticks and labels. |
 | `test_screen_lab.py` | Automated checks for the Lab, with a stand-in job and one real training. |
@@ -425,3 +436,6 @@ star marks the gravities inside its training range; the others test generalizati
 - [x] Phase 3: learning: a first PPO pilot, saved pilots with manifests, checkpoints
       tested on fixed starts, TensorBoard charts, faster training, continuing a pilot on
       another stage, and experiments on settings, curricula and generalization.
+- [x] Phase 4: the Training Lab: screens and a Home screen, your own stages with a
+      preview, a Pilots screen to watch, test and continue pilots, training in its own
+      process with live charts and the newest checkpoint flying, and STOP.
