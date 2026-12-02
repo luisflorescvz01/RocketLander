@@ -16,9 +16,19 @@ python -m venv .venv
 .\.venv\Scripts\python.exe main.py
 ```
 
-The game opens on the Home screen. Choose Fly (Enter, or click it) to fly the rocket
-yourself, Pilots to see your trained pilots, or Stages to make your own starts; the
-Training Lab arrives during Phase 4. Esc on Home quits.
+The game opens on the Home screen: Fly (to fly the rocket yourself), the Training Lab,
+Pilots, and Stages. Esc on Home quits.
+
+The Training Lab trains a new pilot without leaving the game. Set it up on the left (its
+name, the stage, the steps, a pilot to start from, which network to keep, the seed) and
+press START: training runs in its own process, 12 rockets at once, while the Lab shows
+how far along it is, the time left, and charts over the whole training: the landed
+rate (a line for training, dots for the checkpoint tests), the average reward, and a
+strip of the latest 200 episodes, colored by how each one ended. Beside them, the newest
+checkpoint flies the training's stage: each time a checkpoint is tested, its network takes
+over at the next episode, so you see the pilot learn. STOP ends it early and
+still saves the pilot so far. Training goes on if you leave the Lab, and closing the
+game stops it cleanly, saving the pilot.
 
 Pilots lists every saved pilot with how it was trained (its stages and steps, the network
 that was kept, its settings) and a chart of its checkpoint tests. WATCH (or Enter) shows
@@ -28,7 +38,8 @@ panel tallies how the episodes ended; they're the same episodes `evaluate.py --s
 counts. EVALUATE gives it a fair test on the chosen stage: 100 episodes from the same
 starts as `evaluate.py --seed 0`, flown a few milliseconds per frame so the window stays
 smooth, then a bar per outcome and the averages. Each pilot and stage keeps its last
-result while the game runs. TRAIN MORE arrives with the Training Lab (step 30).
+result while the game runs. TRAIN MORE opens the Training Lab set up to continue the
+pilot on the chosen stage.
 DELETE removes a pilot and its checkpoints, after a second press.
 
 Stages lists every stage. Built-in ones are look-only (COPY makes your own); yours can be
@@ -356,6 +367,7 @@ star marks the gravities inside its training range; the others test generalizati
 | `screen_home.py` | The Home screen: a choice for each part of the game. |
 | `screen_stages.py` | The Stages screen: look at stages, make and save your own. |
 | `preview.py` | A stage's preview: a map of a dozen of its starts. |
+| `screen_lab.py` | The Training Lab: set up, start, follow and stop a training. |
 | `screen_pilots.py` | The Pilots screen: every trained pilot, its story and its tests. |
 | `screen_watch.py` | The Watch screen: a pilot flying live, episode after episode. |
 | `charts.py` | Line charts drawn with pygame, for the Pilots screen and the Lab. |
@@ -392,6 +404,7 @@ star marks the gravities inside its training range; the others test generalizati
 | `test_experiments.py` | Automated checks for `experiments.py`, and the whole pipeline. |
 | `test_screens.py` | Automated checks for moving between screens, and the Home screen. |
 | `test_charts.py` | Automated checks for chart scaling, ticks and labels. |
+| `test_screen_lab.py` | Automated checks for the Lab, with a stand-in job and one real training. |
 | `test_screen_pilots.py` | Automated checks for the Pilots screen, and that the game starts without PyTorch. |
 | `test_screen_watch.py` | Automated checks for watching: same episodes as evaluate, real time, pause, skip. |
 | `test_preview.py` | Automated checks for the preview's starts and map. |

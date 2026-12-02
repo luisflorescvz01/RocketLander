@@ -194,7 +194,17 @@ class PilotsScreen(Screen):
                 self.testing, self.evaluation = None, None
 
     def train_more(self):
-        """Comes with the Training Lab, in step 30."""
+        """Open the Training Lab, set up to continue this pilot on the chosen stage."""
+        if not self.can_watch():
+            return
+        lab = self.app.screens["lab"]
+        if lab.job is not None and not lab.progress.finished:
+            self.say("The Training Lab is busy with another training.", DANGER_COLOR)
+            return
+        if lab.job is not None:
+            lab.new_training()                   # The last one has ended: clear it away.
+        self.app.show("lab")
+        lab.prepare(self.selected(), self.stage_name())
 
     # --- Deleting -------------------------------------------------------------------------------
 
@@ -365,8 +375,8 @@ class PilotsScreen(Screen):
                      DANGER_COLOR if armed else None, enabled)
         self.buttons.append(Button(delete, "delete", enabled))
         train_more = delete.move(-(110 + 8), 0)
-        small_button(surface, fonts, train_more, "TRAIN MORE", mouse, enabled=False)
-        self.buttons.append(Button(train_more, "train_more", False))     # Step 30.
+        small_button(surface, fonts, train_more, "TRAIN MORE", mouse, enabled=self.can_watch())
+        self.buttons.append(Button(train_more, "train_more", self.can_watch()))
         # Stage, then the stage between two arrows, then what to do there.
         left, middle = DETAIL_LEFT + PADDING, delete.centery
         can_watch = self.can_watch()

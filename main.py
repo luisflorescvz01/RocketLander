@@ -8,6 +8,7 @@ import pygame
 from scene import HEIGHT, WIDTH
 from screen_flight import FlightScreen
 from screen_home import HomeScreen
+from screen_lab import LabScreen
 from screen_pilots import PilotsScreen
 from screen_stages import StagesScreen
 from screen_watch import WatchScreen
@@ -24,6 +25,7 @@ def make_app():
     app.add("stages", StagesScreen(app))
     app.add("pilots", PilotsScreen(app))
     app.add("watch", WatchScreen(app))
+    app.add("lab", LabScreen(app))
     app.show("home")
     return app
 
@@ -41,7 +43,8 @@ def main():
         pygame.display.flip()                           # Show the finished frame.
         clock.tick(FPS)                                 # At most FPS frames per second.
 
-    pygame.quit()                                       # Close the window cleanly.
+    app.close()                                         # Stop anything still running...
+    pygame.quit()                                       # ...and close the window cleanly.
 
 
 if __name__ == "__main__":

@@ -17,6 +17,7 @@ import pytest
 from main import make_app
 from pilot_store import PILOT_FORMAT, delete_pilot, list_pilots, pilot_folder
 from scene import HEIGHT, WIDTH
+from screen_lab import LabScreen
 from screen_pilots import PilotsScreen, best_test, list_detail, pilot_rows, checkpoint_series
 from stages import BUILTIN_STAGES
 
@@ -176,6 +177,7 @@ def testing(tmp_path, monkeypatch):
     write(tmp_path, dict(OLD, name="other"))
     app = make_app()
     app.add("pilots", PilotsScreen(app, tmp_path, tmp_path / "stages"))
+    app.add("lab", LabScreen(app, tmp_path, tmp_path / "stages"))    # The same folders.
     app.show("pilots")
     screen = app.current
     screen.list.select(screen.names.index("autopilot"))
@@ -242,6 +244,20 @@ def test_deleting_a_pilot_stops_its_test_and_forgets_its_results(testing):
     assert testing.reports == {}
 
 
-def test_train_more_waits_for_the_training_lab(testing):
+def test_train_more_opens_the_lab_set_up_to_continue_the_pilot(testing):
+    testing.stage_index = [name for name, _ in testing.stages].index("Mars")
     frame(testing)
-    assert not next(b for b in testing.buttons if b.action == "train_more").enabled
+    assert next(b for b in testing.buttons if b.action == "train_more").enabled
+    testing.train_more()
+    lab = testing.app.screens["lab"]
+    assert testing.app.current is lab
+    assert lab.value("start_from") == "autopilot" and lab.value("stage") == "Mars"
+    assert lab.job is None                            # Set up, not started: START is yours.
+
+
+def test_train_more_waits_while_the_lab_is_busy(testing):
+    lab = testing.app.screens["lab"]
+    lab.job = object()                                # A training, still running...
+    lab.progress = type("Running", (), {"finished": False})()
+    testing.train_more()
+    assert testing.app.current is testing and "busy" in testing.message

@@ -8,7 +8,8 @@ import pygame
 import pytest
 
 from charts import (
-    Axes, Marker, Series, draw_chart, plot_area, scale, steps_text, to_pixels, x_span, x_ticks,
+    Axes, Marker, Series, draw_chart, plot_area, scale, steps_text, to_pixels, value_axis,
+    x_span, x_ticks,
 )
 from hud import load_fonts
 
@@ -66,3 +67,18 @@ def test_an_empty_chart_still_draws():
     pygame.init()
     draw_chart(pygame.Surface((400, 300)), load_fonts(), (0, 0, 400, 300),
                [Series([], (0, 0, 0))], Axes(0, 1, 0, 1, [0, 1]))
+
+
+@pytest.mark.parametrize("values, expected", [
+    ([-234.8, 157.4], (-300, 200, [-300, -200, -100, 0, 100, 200])),   # Rewards.
+    ([12.3, 18.9], (12, 20, [12, 14, 16, 18, 20])),
+    ([0.1, 0.65], (0, 0.8, [0, 0.2, 0.4, 0.6, 0.8])),                  # Small: no drift.
+    ([150.0], (130, 170, [130, 140, 150, 160, 170])),                  # One value: room.
+    ([], (-300, 200, [-300, 200])),                                    # None: the fallback.
+])
+def test_a_value_axis_covers_every_value_on_round_ticks(values, expected):
+    assert value_axis(values, fallback=(-300, 200)) == expected
+
+
+def test_small_ranges_get_small_ticks():
+    assert x_ticks(0, 1) == [0, 0.2, 0.4, 0.6, 0.8, 1.0]
