@@ -11,6 +11,7 @@ of that can be tested without a window. The widgets that hold state know their o
 rectangle (where they are on screen), which a screen chooses when it creates them.
 """
 
+import string
 from dataclasses import dataclass
 
 import pygame
@@ -29,6 +30,8 @@ FOCUS_EDGE_COLOR = GOOD_COLOR            # The edge of the box you're typing int
 SCROLLBAR_COLOR = (200, 210, 216)
 SMALL_BUTTON_COLOR = (226, 233, 237)     # Arrows and mode chips (as in the start menu).
 SMALL_BUTTON_HOVER_COLOR = (205, 216, 222)
+# What a pilot or stage name may be made of: they become folder and file names.
+NAME_CHARACTERS = string.ascii_letters + string.digits + "-_"
 
 
 @dataclass
@@ -69,8 +72,14 @@ def draw_choice(surface, fonts, rect, title, detail, selected=False, enabled=Tru
         surface.blit(note_image, note_image.get_rect(topright=(rect.right - 12, rect.y + 12)))
 
 
-def small_button(surface, fonts, rect, text, mouse, fill=None):
-    """A small rounded button with a text label; `fill` colors it (white text) if given."""
+def small_button(surface, fonts, rect, text, mouse, fill=None, enabled=True):
+    """A small rounded button with a text label; `fill` colors it (white text) if given.
+    A disabled one is drawn faded, and doesn't light up under the mouse."""
+    if not enabled:
+        pygame.draw.rect(surface, CHOICE_COLOR, rect, border_radius=4)
+        label = fonts["header"].render(text, True, DISABLED_TEXT_COLOR)
+        surface.blit(label, label.get_rect(center=rect.center))
+        return
     if fill is None:
         fill = SMALL_BUTTON_HOVER_COLOR if rect.collidepoint(mouse) else SMALL_BUTTON_COLOR
         color = VALUE_COLOR

@@ -8,6 +8,7 @@ import pygame
 from scene import HEIGHT, WIDTH
 from screen_flight import FlightScreen
 from screen_home import HomeScreen
+from screen_stages import StagesScreen
 from screens import App
 
 FPS = 60                     # Frames per second we aim for.
@@ -18,6 +19,7 @@ def make_app():
     app = App()
     app.add("home", HomeScreen(app))
     app.add("flight", FlightScreen(app))
+    app.add("stages", StagesScreen(app))
     app.show("home")
     return app
 
