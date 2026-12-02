@@ -160,3 +160,88 @@ def test_the_game_starts_without_loading_pytorch():
                             check=True)
     # The last line: pygame prints a "Hello from the pygame community" banner first.
     assert result.stdout.splitlines()[-1].split() == ["False", "False"]
+
+
+# --- EVALUATE ---------------------------------------------------------------------------------
+# A pilot folder called "autopilot" loads the built-in autopilot (make_pilot looks for
+# built-in names first): a real pilot to test, with no network and no PyTorch.
+
+@pytest.fixture
+def testing(tmp_path, monkeypatch):
+    import screen_pilots
+
+    monkeypatch.setattr(screen_pilots, "TEST_EPISODES", 5)    # Quick, for the tests.
+    pygame.init()
+    write(tmp_path, dict(OLD, name="autopilot"))
+    write(tmp_path, dict(OLD, name="other"))
+    app = make_app()
+    app.add("pilots", PilotsScreen(app, tmp_path, tmp_path / "stages"))
+    app.show("pilots")
+    screen = app.current
+    screen.list.select(screen.names.index("autopilot"))
+    screen.pick_stages()
+    return screen
+
+
+def run_test(screen):
+    for _ in range(10_000):
+        frame(screen)
+        if screen.testing is None:
+            return
+    raise AssertionError("the test never finished")
+
+
+def test_evaluate_gives_the_same_result_as_evaluate_py(testing):
+    from evaluate import evaluate
+    from pilots import Autopilot
+
+    testing.evaluate()
+    run_test(testing)
+    report = testing.reports[("autopilot", "Gentle")]
+    expected = evaluate(Autopilot(), BUILTIN_STAGES["Gentle"], episodes=5, seed=0)
+    assert report.results == expected.results
+
+
+def test_the_pilot_loads_only_after_loading_was_shown(testing):
+    testing.evaluate()
+    testing.update()                                  # Not drawn yet: nothing loads.
+    assert testing.evaluation is None
+    frame(testing)                                    # Draws "Loading...", then loads.
+    frame(testing)
+    assert testing.evaluation is not None
+
+
+def test_one_test_at_a_time(testing):
+    testing.evaluate()
+    frame(testing)
+    testing.stage_index = [name for name, _ in testing.stages].index("Mars")
+    testing.evaluate()                                # Ignored: one is running.
+    assert testing.testing == ("autopilot", "Gentle")
+    frame(testing)
+    assert not next(b for b in testing.buttons if b.action == "evaluate").enabled
+
+
+def test_each_pilot_and_stage_keeps_its_own_result(testing):
+    testing.evaluate()
+    run_test(testing)
+    testing.stage_index = [name for name, _ in testing.stages].index("Mars")
+    testing.evaluate()
+    run_test(testing)
+    assert set(testing.reports) == {("autopilot", "Gentle"), ("autopilot", "Mars")}
+    gravities = {r.start.gravity for r in testing.reports[("autopilot", "Mars")].results}
+    assert gravities == {3.71}
+
+
+def test_deleting_a_pilot_stops_its_test_and_forgets_its_results(testing):
+    testing.evaluate()
+    run_test(testing)
+    testing.evaluate()
+    frame(testing)
+    testing.delete(), testing.delete()                # Two presses.
+    assert testing.testing is None and testing.evaluation is None
+    assert testing.reports == {}
+
+
+def test_train_more_waits_for_the_training_lab(testing):
+    frame(testing)
+    assert not next(b for b in testing.buttons if b.action == "train_more").enabled

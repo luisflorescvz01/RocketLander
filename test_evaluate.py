@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from evaluate import OUTCOMES, Report, compare, evaluate, run_episode
+from evaluate import OUTCOMES, Evaluation, Report, compare, evaluate, run_episode
 from physics import PAD_WIDTH, SAFE_SPEED, StartSettings
 from pilots import Autopilot, EngineOffPilot, Pilot, RandomPilot
 from rocket_env import RocketLanderEnv
@@ -159,3 +159,25 @@ def test_a_comparison_flies_every_pilot_on_every_stage_from_the_same_starts():
         starts = [[r.start for r in reports[(pilot, stage)].results]
                   for pilot in ("random", "engine-off")]
         assert starts[0] == starts[1]                   # Same starts for both pilots.
+
+
+# --- A little at a time ---------------------------------------------------------------------
+
+def test_an_evaluation_in_tiny_slices_flies_the_same_episodes():
+    stage = BUILTIN_STAGES["Anywhere"]
+    sliced = Evaluation(RandomPilot(seed=0), stage, episodes=6, seed=3)
+    slices = 0
+    while not sliced.advance(seconds=0):        # As little as possible each time.
+        slices = slices + 1
+    whole = evaluate(RandomPilot(seed=0), stage, episodes=6, seed=3)
+    assert slices > 100                         # It really did stop and go on, many times...
+    assert sliced.report().results == whole.results     # ...and nothing changed.
+
+
+def test_an_evaluation_knows_how_far_along_it_is():
+    evaluation = Evaluation(EngineOffPilot(), BUILTIN_STAGES["Gentle"], episodes=4)
+    assert evaluation.progress == 0 and not evaluation.done
+    while len(evaluation.results) < 1:
+        evaluation.advance(seconds=0)
+    assert evaluation.progress == 0.25
+    assert evaluation.advance() and evaluation.progress == 1     # None: to the end.

@@ -25,7 +25,11 @@ that was kept, its settings) and a chart of its checkpoint tests. WATCH (or Ente
 it flying, live, on any stage: its own to begin with, ← and → for another. While
 watching, Space pauses, N skips to the next episode, F speeds it up (1x to 8x), and a
 panel tallies how the episodes ended; they're the same episodes `evaluate.py --seed 0`
-counts. DELETE removes a pilot and its checkpoints, after a second press.
+counts. EVALUATE gives it a fair test on the chosen stage: 100 episodes from the same
+starts as `evaluate.py --seed 0`, flown a few milliseconds per frame so the window stays
+smooth, then a bar per outcome and the averages. Each pilot and stage keeps its last
+result while the game runs. TRAIN MORE arrives with the Training Lab (step 30).
+DELETE removes a pilot and its checkpoints, after a second press.
 
 Stages lists every stage. Built-in ones are look-only (COPY makes your own); yours can be
 changed, renamed and deleted. Each setting is left at its default, fixed, or a random range:
@@ -357,7 +361,7 @@ star marks the gravities inside its training range; the others test generalizati
 | `rocket_env.py` | The Gymnasium environment an AI pilot flies in. |
 | `random_pilot.py` | A pilot that acts at random, to try the environment. |
 | `pilots.py` | Pilots: the shape every pilot has, plus random and the autopilot. |
-| `evaluate.py` | Measures and compares pilots over many seeded episodes. |
+| `evaluate.py` | Measures and compares pilots over many seeded episodes, all at once or a little at a time (`Evaluation`). |
 | `rewards.py` | What a learning pilot is rewarded for. |
 | `train.py` | Trains a pilot with PPO and saves it. |
 | `pilot_store.py` | Saves and loads trained pilots: `pilots/<name>/`. |

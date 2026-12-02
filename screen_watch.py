@@ -14,14 +14,13 @@ from collections import Counter
 import pygame
 
 from effects import Explosion
-from evaluate import OUTCOMES, PILOTS
+from evaluate import OUTCOMES, make_pilot
 from hud import (
     LABEL_COLOR, MARGIN, PADDING, PANEL_WIDTH, PANELS_BOTTOM, VALUE_COLOR, WATCH_CONTROLS,
     draw_controls, draw_hud, draw_result, header, message_panel, panel, row,
 )
 from physics import DT
 from pilot_store import PILOTS_FOLDER
-from pilots import TrainedPilot
 from rocket_env import DECISION_FRAMES, RocketLanderEnv
 from scene import Camera, draw_scene
 from screens import Screen
@@ -99,11 +98,6 @@ class Watcher:
         self.speed = SPEEDS[(SPEEDS.index(self.speed) + 1) % len(SPEEDS)]
 
 
-def load_pilot(name, folder=PILOTS_FOLDER):
-    """A built-in pilot (like the autopilot) by name, or else a trained one from `folder`."""
-    return PILOTS[name]() if name in PILOTS else TrainedPilot(name, folder)
-
-
 class WatchScreen(Screen):
 
     def __init__(self, app):
@@ -127,7 +121,7 @@ class WatchScreen(Screen):
             name, stage, folder = self.request
             self.request = None
             try:
-                self.watcher = Watcher(load_pilot(name, folder), stage)
+                self.watcher = Watcher(make_pilot(name, folder), stage)
             except (FileNotFoundError, ValueError) as problem:
                 self.problem = str(problem)
         elif self.watcher:
