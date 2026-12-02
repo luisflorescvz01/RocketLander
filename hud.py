@@ -155,9 +155,10 @@ def panel(screen, x, y, height, width=PANEL_WIDTH):
     screen.blit(box, (x, y))
 
 
-def header(screen, fonts, x, y, title, right_text=None):
-    """A small section title with a thin line under it. Returns the y below it."""
-    left, right = x + PADDING, x + PANEL_WIDTH - PADDING
+def header(screen, fonts, x, y, title, right_text=None, width=PANEL_WIDTH):
+    """A small section title with a thin line under it, across a panel `width` wide.
+    Returns the y below it."""
+    left, right = x + PADDING, x + width - PADDING
     middle = y + HEADER_HEIGHT / 2 - 2
     text = fonts["header"].render(title, True, HEADER_COLOR)
     screen.blit(text, text.get_rect(midleft=(left, middle)))
@@ -320,9 +321,10 @@ def message_panel(screen, fonts, title, color, details, footer):
 
 # What the keys do, for each game state: (key, ..., action).
 FLIGHT_CONTROLS = [("W", "S", "throttle"), ("Z", "full"), ("X", "cut"), ("A", "D", "nozzle"),
-                   ("Space", "pause"), ("R", "restart"), ("M", "menu"), ("Esc", "quit")]
+                   ("Space", "pause"), ("R", "restart"), ("M", "menu"), ("Esc", "home")]
 MENU_CONTROLS = [("↑", "↓", "choose"), ("←", "→", "change"),
-                 ("Space", "Enter", "start"), ("Esc", "quit")]
+                 ("Space", "Enter", "start"), ("Esc", "home")]
+HOME_CONTROLS = [("↑", "↓", "choose"), ("Enter", "open"), ("Esc", "quit")]
 KEY_COLOR = (236, 240, 242)              # Key caps, on the dark ground.
 KEY_TEXT_COLOR = (40, 48, 52)
 CONTROLS_TEXT_COLOR = (205, 214, 219)
