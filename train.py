@@ -23,7 +23,9 @@ from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
 
 from evaluate import OUTCOMES, evaluate
-from pilot_store import PILOTS_FOLDER, check_name, load_manifest, pilot_folder, save_pilot
+from pilot_store import (
+    PILOTS_FOLDER, check_name, lessons, load_manifest, pilot_folder, save_pilot,
+)
 from pilots import NetworkPilot
 from rewards import Rewards
 from rocket_env import DEFAULT_FEATURES, RocketLanderEnv
@@ -155,15 +157,6 @@ class Checkpoints(BaseCallback):
         return max(self.results, key=lambda result: (result["landed"], result["reward"]))
 
 
-def lessons(manifest):
-    """The lessons a saved pilot's network learned in, oldest first ([] for no pilot)."""
-    if manifest is None:
-        return []
-    # Pilots saved before lessons were recorded trained on one stage only.
-    return manifest.get("lessons") or [{"stage": manifest["stage"]["name"],
-                                        "steps": manifest["steps"]}]
-
-
 def train(name, stage, steps, seed=0, envs=8, folder=PILOTS_FOLDER, overwrite=False, quiet=False,
           charts=None, checkpoint_every=50_000, test_episodes=50, keep="last", processes=False,
           ppo=None, start_from=None):
@@ -228,6 +221,7 @@ def train(name, stage, steps, seed=0, envs=8, folder=PILOTS_FOLDER, overwrite=Fa
         checkpoints.check()          # Always test the final network too...
         model.logger.dump(int(model.num_timesteps))    # ...and write its charts out.
     best = checkpoints.best()
+    kept_steps = best["steps"] if keep == "best" else checkpoints.results[-1]["steps"]
     if keep == "best":
         model = PPO.load(target / "checkpoints" / CHECKPOINT_NAME.format(best["steps"]),
                          device="cpu")
@@ -249,12 +243,11 @@ def train(name, stage, steps, seed=0, envs=8, folder=PILOTS_FOLDER, overwrite=Fa
         "training_seconds": round(seconds, 1),
         "created": datetime.now().isoformat(timespec="seconds"),
         "tests": checkpoints.results,        # Every checkpoint test, in order.
-        "kept": best["steps"] if keep == "best" else checkpoints.results[-1]["steps"],
+        "kept": kept_steps,
         "start_from": start_from,
         # Every stage this network has trained on, in order, and the step count each lesson
         # ended at. A pilot trained from scratch has a single lesson.
-        "lessons": lessons(parent) + [{"stage": stage.name,
-                                       "steps": int(checkpoints.results[-1]["steps"])}],
+        "lessons": lessons(parent) + [{"stage": stage.name, "steps": int(kept_steps)}],
     }
     # The folder already exists (it holds the checkpoints), and was checked at the start.
     return save_pilot(model, manifest, folder, overwrite=True)

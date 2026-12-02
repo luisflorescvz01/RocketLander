@@ -12,6 +12,7 @@ features. No pygame here.
 
 import json
 import re
+import shutil
 from pathlib import Path
 
 PILOTS_FOLDER = Path("pilots")
@@ -52,6 +53,32 @@ def load_manifest(name, folder=PILOTS_FOLDER):
         raise ValueError(f"Pilot {name!r} uses format {manifest.get('format')}, "
                          f"this code reads format {PILOT_FORMAT}")
     return manifest
+
+
+def delete_pilot(name, folder=PILOTS_FOLDER):
+    """Delete a saved pilot: its whole folder, with the network, manifest and checkpoints."""
+    target = pilot_folder(name, folder)
+    if not (target / "pilot.json").exists():
+        # Only ever delete a folder that really is a pilot's.
+        raise FileNotFoundError(f"No pilot called {name!r} in {Path(folder)}")
+    shutil.rmtree(target)
+
+
+def lessons(manifest):
+    """The lessons the saved network learned in, oldest first ([] for no pilot). Each says
+    its stage and the step the network had reached when that lesson ended.
+
+    With --keep best, the saved network is an earlier checkpoint than where training
+    stopped: its last lesson ends at that checkpoint (the manifest's "kept"), because the
+    steps after it never reached this network.
+    """
+    if manifest is None:
+        return []
+    # Pilots saved before lessons were recorded trained on one stage only.
+    found = manifest.get("lessons") or [{"stage": manifest["stage"]["name"],
+                                         "steps": manifest["steps"]}]
+    kept = manifest.get("kept", found[-1]["steps"])
+    return found[:-1] + [dict(found[-1], steps=kept)]
 
 
 def list_pilots(folder=PILOTS_FOLDER):

@@ -17,8 +17,12 @@ python -m venv .venv
 ```
 
 The game opens on the Home screen. Choose Fly (Enter, or click it) to fly the rocket
-yourself, or Stages to make your own starts; the Training Lab and Pilots arrive during
-Phase 4. Esc on Home quits.
+yourself, Pilots to see your trained pilots, or Stages to make your own starts; the
+Training Lab arrives during Phase 4. Esc on Home quits.
+
+Pilots lists every saved pilot with how it was trained (its stages and steps, the network
+that was kept, its settings) and a chart of its checkpoint tests. DELETE removes a pilot
+and its checkpoints, after a second press.
 
 Stages lists every stage. Built-in ones are look-only (COPY makes your own); yours can be
 changed, renamed and deleted. Each setting is left at its default, fixed, or a random range:
@@ -334,6 +338,8 @@ star marks the gravities inside its training range; the others test generalizati
 | `screen_home.py` | The Home screen: a choice for each part of the game. |
 | `screen_stages.py` | The Stages screen: look at stages, make and save your own. |
 | `preview.py` | A stage's preview: a map of a dozen of its starts. |
+| `screen_pilots.py` | The Pilots screen: every trained pilot, its story and its tests. |
+| `charts.py` | Line charts drawn with pygame, for the Pilots screen and the Lab. |
 | `screen_flight.py` | The Fly screen: the start menu, then flying (menu, flying, paused). |
 | `ui_kit.py` | Building blocks for the screens: buttons, choices, a text box, a scrolling list, and a default / fixed / range editor for one start setting. |
 | `scene.py` | Draws the world: camera, grid, ground, pad, rocket, explosion. |
@@ -361,6 +367,8 @@ star marks the gravities inside its training range; the others test generalizati
 | `test_pilot_store.py` | Automated checks for training, saving and loading pilots. |
 | `test_experiments.py` | Automated checks for `experiments.py`, and the whole pipeline. |
 | `test_screens.py` | Automated checks for moving between screens, and the Home screen. |
+| `test_charts.py` | Automated checks for chart scaling, ticks and labels. |
+| `test_screen_pilots.py` | Automated checks for the Pilots screen, and that the game starts without PyTorch. |
 | `test_preview.py` | Automated checks for the preview's starts and map. |
 | `test_screen_stages.py` | Automated checks for the Stages screen's rules. |
 | `test_stage_store.py` | Automated checks for saved stages, in every command. |
