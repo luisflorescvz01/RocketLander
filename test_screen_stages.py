@@ -171,6 +171,35 @@ def test_deleting_takes_a_second_press(screen, tmp_path):
     assert screen.draft.name == "Worlds"             # The one before it.
 
 
+# --- The preview ----------------------------------------------------------------------------
+
+def test_the_preview_holds_still_until_something_changes(screen):
+    first = screen.preview()
+    draw(screen)
+    assert screen.preview() is first                  # Not drawn again: no flicker.
+    pick(screen, "Anywhere")
+    assert screen.preview() != first                  # Another stage: other starts.
+
+
+def test_the_preview_follows_the_settings_as_they_change(screen):
+    pick(screen, "Canyon")
+    screen.preview()                                  # Shown once, as it was...
+    screen.draft.editors[1].next_mode()               # ...then From pad: fixed, at the
+    screen.draft.editors[1].change("value", +1)       # default -15 m, and one step on.
+    x = screen.draft.editors[1].value
+    assert x == -14
+    assert all(start.x == x for start in screen.preview())
+
+
+def test_new_samples_shows_other_starts_of_the_same_stage(screen):
+    pick(screen, "Canyon")
+    before = screen.preview()
+    press(screen, "resample")
+    after = screen.preview()
+    assert after != before
+    assert all(40 <= start.height <= 90 for start in after)
+
+
 def test_doing_something_else_disarms_delete(screen, tmp_path):
     pick(screen, "Canyon")
     press(screen, "delete")

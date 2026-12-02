@@ -1,8 +1,9 @@
 """The Stages screen: look at every stage, and make, change, save and delete your own.
 
-On the left, the list of stages (the built-in ones, then yours). On the right, the chosen
-one: its name, and one editor per start setting (default, fixed or a range). Built-in
-stages can be looked at but not changed: COPY makes one of your own from them.
+On the left, the list of stages (the built-in ones, then yours). In the middle, the chosen
+one: its name, and one editor per start setting (default, fixed or a range). On the right,
+a preview of where its flights start (preview.py), redrawn as the settings change.
+Built-in stages can be looked at but not changed: COPY makes one of your own from them.
 
 Nothing is lost by accident: leaving unsaved changes, or deleting a stage, needs a second
 press. The rules live in methods (choose, save, delete, ...) that tests call directly.
@@ -16,7 +17,10 @@ from hud import (
     draw_controls, header, panel,
 )
 from physics import Rocket
-from scene import GROUND_Y, Camera, draw_scene
+from preview import (
+    DRIFT_SECONDS, PREVIEW_STARTS, WORLD_TOP, PreviewMap, draw_text_lines, preview_starts,
+)
+from scene import GROUND_Y, WIDTH, Camera, draw_scene
 from screens import Screen
 from stage_store import (
     STAGES_FOLDER, check_stage_name, delete_stage, find_stage, save_stage, stage_names,
@@ -27,7 +31,8 @@ from ui_kit import NAME_CHARACTERS, Button, ListView, TextInput, ValueEditor, hi
 LIST_WIDTH = 300             # The left panel.
 EDIT_LEFT = MARGIN + LIST_WIDTH + MARGIN
 EDIT_WIDTH = 620             # The right panel.
-PREVIEW_LEFT = EDIT_LEFT + EDIT_WIDTH + MARGIN     # The sky to the right of both panels.
+PREVIEW_LEFT = EDIT_LEFT + EDIT_WIDTH + MARGIN     # The preview, right of both panels.
+PREVIEW_WIDTH = WIDTH - MARGIN - PREVIEW_LEFT
 PANEL_HEIGHT = GROUND_Y - 12 - MARGIN
 EDITOR_ROW = 40              # Pixels per setting.
 BUTTON_HEIGHT = 30
@@ -101,7 +106,10 @@ class StagesScreen(Screen):
         self.pending = None      # An action waiting for its second press: ("leave", ...).
         self.buttons = []
         self.camera = Camera()
-        self.rocket = Rocket()   # The sky on the right; part 3 shows starts there.
+        self.rocket = Rocket()   # For the sky behind the panels.
+        self.sample_seed = 0     # NEW SAMPLES moves it on, for a different dozen starts.
+        self.preview_key = None  # What the starts below were drawn for.
+        self.starts = []
 
     # --- The list ------------------------------------------------------------------------------
 
@@ -203,6 +211,19 @@ class StagesScreen(Screen):
             return
         self.app.show("home")
 
+    def preview(self):
+        """The starts to show for the stage as it is now. They're drawn again only when its
+        settings or the seed change, so the picture holds still while nothing changes."""
+        stage = self.draft.stage()
+        key = (repr(sorted(stage.values.items())), self.sample_seed)
+        if key != self.preview_key:
+            self.starts = preview_starts(stage, PREVIEW_STARTS, self.sample_seed)
+            self.preview_key = key
+        return self.starts
+
+    def resample(self):
+        self.sample_seed = self.sample_seed + 1
+
     def say(self, text, color=LABEL_COLOR):
         self.message, self.message_color = text, color
 
@@ -260,10 +281,12 @@ class StagesScreen(Screen):
         fonts = self.app.fonts
         mouse = pygame.mouse.get_pos()
         self.camera.follow(self.rocket, PREVIEW_LEFT)
-        draw_scene(surface, self.camera, self.rocket, None, self.app.small_font, 0)
+        # The sky behind the panels, without grid labels: they'd show through the panels.
+        draw_scene(surface, self.camera, self.rocket, None, None, 0)
         self.buttons = []
         self.draw_list(surface, fonts, mouse)
         self.draw_editor(surface, fonts, mouse)
+        self.draw_preview(surface, fonts, mouse)
         draw_controls(surface, fonts, STAGES_CONTROLS)
 
     def draw_list(self, surface, fonts, mouse):
@@ -316,3 +339,25 @@ class StagesScreen(Screen):
         if self.message:
             text = fonts["label"].render(self.message, True, self.message_color)
             surface.blit(text, text.get_rect(midleft=(left, save.centery)))
+
+    def draw_preview(self, surface, fonts, mouse):
+        panel(surface, PREVIEW_LEFT, MARGIN, PANEL_HEIGHT, PREVIEW_WIDTH)
+        y = header(surface, fonts, PREVIEW_LEFT, MARGIN + 4, "PREVIEW",
+                   f"{PREVIEW_STARTS} STARTS", width=PREVIEW_WIDTH)
+        left, width = PREVIEW_LEFT + PADDING, PREVIEW_WIDTH - 2 * PADDING
+        world = PreviewMap((left, y + 4, width, 380))
+        world.rect.height = round(world.scale * WORLD_TOP)       # No empty sky above.
+        world.draw(surface, self.preview())
+        y = world.rect.bottom + 6
+        note = fonts["header"].render(f"Arrows: where each start drifts in "
+                                      f"{DRIFT_SECONDS:.0f} s", True, LABEL_COLOR)
+        surface.blit(note, (left, y))
+        y = header(surface, fonts, PREVIEW_LEFT, y + 22, "NOT IN THE PICTURE",
+                   width=PREVIEW_WIDTH)
+        draw_text_lines(surface, fonts, self.draft.stage(), left, y + 4, width)
+
+        bottom = MARGIN + PANEL_HEIGHT - PADDING
+        button = pygame.Rect(left, bottom - BUTTON_HEIGHT - 4, width, BUTTON_HEIGHT + 4)
+        small_button(surface, fonts, button, "NEW SAMPLES", mouse)
+        self.buttons.append(Button(button, "resample"))
+
