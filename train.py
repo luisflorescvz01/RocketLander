@@ -24,7 +24,7 @@ from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
 
 from evaluate import OUTCOMES, evaluate
 from pilot_store import (
-    PILOTS_FOLDER, check_name, lessons, load_manifest, pilot_folder, save_pilot,
+    CHECKPOINT_NAME, PILOTS_FOLDER, check_name, lessons, load_manifest, pilot_folder, save_pilot,
 )
 from pilots import NetworkPilot
 from rewards import Rewards
@@ -33,7 +33,6 @@ from stage_store import stage_argument
 
 RECENT_EPISODES = 100        # Progress reports average over this many latest episodes.
 RUNS_FOLDER = "runs"         # TensorBoard's charts go here, one folder per training run.
-CHECKPOINT_NAME = "{:09d}.zip"   # 000065536.zip: zeros in front, so names sort by steps.
 EVALUATION_SEED = 1000       # Checkpoints are all tested on the same starts, from this seed:
                              # one the training rockets never use, so they're new to the pilot.
 
