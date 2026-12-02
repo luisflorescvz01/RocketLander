@@ -189,6 +189,8 @@ def test_keep_best_keeps_the_best_tested_checkpoint(tmp_path, monkeypatch):
     monkeypatch.setattr(train_module.Checkpoints, "check", check)
     manifest = tiny_run(tmp_path, "keeper", keep="best")
     assert manifest["kept"] == 2048                      # The first checkpoint, not the last.
+    # The kept network's lesson ended at that checkpoint, not where training stopped.
+    assert manifest["lessons"] == [{"stage": "Gentle", "steps": 2048}]
     first = PPO.load(pilot_folder("keeper", tmp_path) / "checkpoints" / "000002048.zip")
     kept = TrainedPilot("keeper", tmp_path).model
     assert all(np.array_equal(a, b) for a, b in zip(parameters(first), parameters(kept)))
@@ -308,6 +310,16 @@ def test_a_continued_pilot_keeps_counting_steps_and_records_its_lessons(lessons)
     assert [test["steps"] for test in second["tests"]] == [first["steps"], second["steps"]]
     assert second["lessons"] == [{"stage": "Gentle", "steps": first["steps"]},
                                  {"stage": "Anywhere", "steps": second["steps"]}]
+
+
+def test_a_pilot_saved_before_the_fix_has_its_last_lesson_end_at_the_kept_network():
+    from train import lessons
+
+    # Like worlds2-s0's parent: kept the 958,464 checkpoint, but recorded where it stopped.
+    old = {"stage": {"name": "Worlds"}, "steps": 1_007_616, "kept": 958_464,
+           "lessons": [{"stage": "Worlds", "steps": 1_007_616}]}
+    assert lessons(old) == [{"stage": "Worlds", "steps": 958_464}]
+    assert old["lessons"] == [{"stage": "Worlds", "steps": 1_007_616}]   # Not changed.
 
 
 def test_a_pilot_trained_from_scratch_has_one_lesson(trained):

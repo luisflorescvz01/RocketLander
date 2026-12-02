@@ -13,12 +13,11 @@ flies every pilot on Gentle's starts at gravities inside and outside its trainin
 import argparse
 
 from evaluate import compare, evaluate
-from pilot_store import load_manifest
+from pilot_store import lessons, load_manifest
 from pilots import TrainedPilot
 from physics import StartSettings
 from stage_store import find_stage, stage_names
 from stages import BUILTIN_STAGES, Stage, is_range
-from train import lessons
 
 EXAM_SEED = 2000             # Neither training (0, 1, ...) nor checkpoint tests (1000) use it.
 

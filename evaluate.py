@@ -6,10 +6,11 @@ All options:  .\\.venv\\Scripts\\python.exe evaluate.py --help
 """
 
 import argparse
+import time
 from dataclasses import dataclass
 
 from physics import StartSettings
-from pilot_store import list_pilots
+from pilot_store import PILOTS_FOLDER, list_pilots
 from pilots import Autopilot, EngineOffPilot, RandomPilot, TrainedPilot
 from rocket_env import RocketLanderEnv
 from stage_store import find_stage, stage_argument, stage_names
@@ -60,36 +61,93 @@ class Report:
         return sum(values) / len(values) if values else None
 
 
+class Episode:
+    """One episode, flown one decision at a time, so it can be paused between decisions."""
+
+    def __init__(self, env, pilot, seed=None):
+        self.env, self.pilot = env, pilot
+        self.observation, _ = env.reset(seed=seed)
+        pilot.reset()
+        self.start = env.rocket.settings
+        self.total = 0.0
+        self.result = None       # Its EpisodeResult, once it has ended.
+
+    def decide(self):
+        """One decision: the pilot acts and the environment flies it."""
+        action = self.pilot.act(self.observation)
+        self.observation, reward, terminated, truncated, info = self.env.step(action)
+        self.total = self.total + reward
+        if terminated or truncated:
+            rocket, start = self.env.rocket, self.start
+            self.result = EpisodeResult(start=start, outcome=info["outcome"], time=rocket.time,
+                                        fuel_used=start.fuel - rocket.fuel,
+                                        touchdown_speed=rocket.impact_speed,
+                                        pad_offset=rocket.pad_offset(), reward=self.total)
+
+
 def run_episode(env, pilot, seed=None):
     """Fly one episode with this pilot. Returns its EpisodeResult."""
-    observation, info = env.reset(seed=seed)
-    pilot.reset()
-    start = env.rocket.settings
-    terminated = truncated = False
-    total = 0.0
-    while not (terminated or truncated):
-        observation, reward, terminated, truncated, info = env.step(pilot.act(observation))
-        total = total + reward
-    rocket = env.rocket
-    return EpisodeResult(start=start, outcome=info["outcome"], time=rocket.time,
-                         fuel_used=start.fuel - rocket.fuel,
-                         touchdown_speed=rocket.impact_speed, pad_offset=rocket.pad_offset(),
-                         reward=total)
+    episode = Episode(env, pilot, seed)
+    while episode.result is None:
+        episode.decide()
+    return episode.result
 
 
-def evaluate(pilot, stage, episodes=100, seed=0, render_mode=None):
-    """Fly `episodes` episodes from `stage`. Returns a Report.
+class Evaluation:
+    """`episodes` episodes from a stage, flown a little at a time: advance() works for a
+    while and then returns, so a window can keep drawing in between. Run to the end, it's
+    exactly evaluate() (which uses it).
 
     Fair comparisons: the environment is seeded once, and only it draws the starts. A
     pilot's own randomness never touches that generator, so with the same seed every pilot
     meets exactly the same series of starts.
     """
-    env = RocketLanderEnv(stage, feature_names=pilot.feature_names, render_mode=render_mode)
-    results = [run_episode(env, pilot, seed=seed if episode == 0 else None)
-               for episode in range(episodes)]
-    env.close()
-    return Report(pilot=pilot.name, stage=getattr(stage, "name", "fixed"), seed=seed,
-                  results=results)
+
+    def __init__(self, pilot, stage, episodes=100, seed=0, render_mode=None):
+        self.pilot, self.stage, self.episodes, self.seed = pilot, stage, episodes, seed
+        self.env = RocketLanderEnv(stage, feature_names=pilot.feature_names,
+                                   render_mode=render_mode)
+        self.results = []
+        self.episode = None      # The one being flown.
+
+    @property
+    def done(self):
+        return len(self.results) == self.episodes
+
+    @property
+    def progress(self):
+        """How far along it is, 0 to 1 (by episodes finished)."""
+        return len(self.results) / self.episodes
+
+    def advance(self, seconds=None):
+        """Fly on: for about `seconds` of real time, or to the end (None). Returns done."""
+        deadline = None if seconds is None else time.perf_counter() + seconds
+        while not self.done:
+            if self.episode is None:
+                # Only the first episode seeds the environment.
+                self.episode = Episode(self.env, self.pilot,
+                                       self.seed if not self.results else None)
+            self.episode.decide()
+            if self.episode.result is not None:
+                self.results.append(self.episode.result)
+                self.episode = None
+            if deadline is not None and time.perf_counter() >= deadline:
+                break
+        if self.done:
+            self.env.close()
+        return self.done
+
+    def report(self):
+        """The finished evaluation, as a Report."""
+        return Report(pilot=self.pilot.name, stage=getattr(self.stage, "name", "fixed"),
+                      seed=self.seed, results=list(self.results))
+
+
+def evaluate(pilot, stage, episodes=100, seed=0, render_mode=None):
+    """Fly `episodes` episodes from `stage`, all at once. Returns a Report."""
+    evaluation = Evaluation(pilot, stage, episodes, seed, render_mode)
+    evaluation.advance()
+    return evaluation.report()
 
 
 def print_report(report):
@@ -115,11 +173,11 @@ def print_report(report):
         print("  No landings.")
 
 
-def make_pilot(name):
-    """A built-in pilot by name, or else a trained pilot saved in pilots/<name>/."""
+def make_pilot(name, folder=PILOTS_FOLDER):
+    """A built-in pilot by name, or else a trained pilot saved in <folder>/<name>/."""
     if name in PILOTS:
         return PILOTS[name]()
-    return TrainedPilot(name)
+    return TrainedPilot(name, folder)
 
 
 def compare(pilot_names, stage_names, episodes=100, seed=0):
