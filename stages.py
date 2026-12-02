@@ -92,5 +92,13 @@ BUILTIN_STAGES = {
         Stage("Mars", {
             "height": (30, 50), "x": (-10, 10), "vx": (-1, 1), "vy": (-2, 0),
             "gravity": 3.71}),
+        Stage("Moon", {
+            "height": (30, 50), "x": (-10, 10), "vx": (-1, 1), "vy": (-2, 0),
+            "gravity": 1.62}),
+        # Gentle starts on a different world every episode, from the Moon to Earth. A pilot
+        # sees the gravity, but only learns what that number means if it changes in training.
+        Stage("Worlds", {
+            "height": (30, 50), "x": (-10, 10), "vx": (-1, 1), "vy": (-2, 0),
+            "gravity": (1.62, 9.81)}),
     ]
 }
