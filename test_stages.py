@@ -6,10 +6,10 @@ import json
 import numpy as np
 import pytest
 
-from sim.fields import FIELDS, FIELDS_BY_NAME
-from sim.physics import StartSettings
-from ai.rocket_env import RocketLanderEnv
-from sim.stages import BUILTIN_STAGES, FixedStart, Stage
+from fields import FIELDS, FIELDS_BY_NAME
+from physics import StartSettings
+from rocket_env import RocketLanderEnv
+from stages import BUILTIN_STAGES, FixedStart, Stage
 
 
 def rng(seed=0):

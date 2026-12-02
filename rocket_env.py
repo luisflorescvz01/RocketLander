@@ -10,9 +10,9 @@ from typing import Callable
 import gymnasium as gym
 import numpy as np
 
-from sim.physics import GRAVITY, MAX_GIMBAL, START_FUEL, Rocket, StartSettings
-from ai.rewards import Rewards, outcome_terms, potential, step_terms
-from sim.stages import BUILTIN_STAGES, FixedStart
+from physics import GRAVITY, MAX_GIMBAL, START_FUEL, Rocket, StartSettings
+from rewards import Rewards, outcome_terms, potential, step_terms
+from stages import BUILTIN_STAGES, FixedStart
 
 
 # --- What the pilot sees ------------------------------------------------------------------
@@ -183,8 +183,8 @@ class RocketLanderEnv(gym.Env):
             return None
         # Imported here, not at the top: training never draws, so it never loads pygame.
         import pygame
-        from game.hud import PANELS_BOTTOM, draw_hud, draw_result
-        from game.scene import draw_scene
+        from hud import PANELS_BOTTOM, draw_hud, draw_result
+        from scene import draw_scene
 
         if self._screen is None:
             self._start_drawing()
@@ -205,8 +205,8 @@ class RocketLanderEnv(gym.Env):
     def _start_drawing(self):
         """Open the window (or an invisible picture to draw on), with fonts and a camera."""
         import pygame
-        from game.hud import load_fonts
-        from game.scene import HEIGHT, WIDTH, Camera
+        from hud import load_fonts
+        from scene import HEIGHT, WIDTH, Camera
 
         pygame.init()
         if self.render_mode == "human":
@@ -245,4 +245,4 @@ class RocketLanderEnv(gym.Env):
 # Register the environment under a name, like Gymnasium's own "CartPole-v1", so any tool can
 # create it with gymnasium.make("RocketLander-v0"). "v0": its first version; if what the
 # pilot sees or how episodes end ever changes, the number goes up.
-gym.register(id="RocketLander-v0", entry_point="ai.rocket_env:RocketLanderEnv")
+gym.register(id="RocketLander-v0", entry_point="rocket_env:RocketLanderEnv")

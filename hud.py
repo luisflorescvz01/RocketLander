@@ -7,8 +7,8 @@ import math
 
 import pygame
 
-from sim.fields import signed
-from sim.physics import (
+from fields import signed
+from physics import (
     DRY_MASS, START_FUEL, MAX_THRUST, MAX_GIMBAL, PAD_WIDTH,
     SAFE_SPEED, SAFE_ANGLE, SETTLE_SPIN,
 )

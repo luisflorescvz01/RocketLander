@@ -11,12 +11,12 @@ import pytest
 import torch
 from stable_baselines3 import PPO
 
-from ai.evaluate import evaluate, make_pilot
-from ai.pilot_store import PILOT_FORMAT, list_pilots, load_manifest, pilot_folder, save_pilot
-from ai.pilots import TrainedPilot
-from ai.rocket_env import DEFAULT_FEATURES, RocketLanderEnv
-from sim.stages import BUILTIN_STAGES
-from ai.train import EVALUATION_SEED, parse_arguments, ppo_settings, train
+from evaluate import evaluate, make_pilot
+from pilot_store import PILOT_FORMAT, list_pilots, load_manifest, pilot_folder, save_pilot
+from pilots import TrainedPilot
+from rocket_env import DEFAULT_FEATURES, RocketLanderEnv
+from stages import BUILTIN_STAGES
+from train import EVALUATION_SEED, parse_arguments, ppo_settings, train
 
 torch.set_num_threads(1)
 
@@ -69,7 +69,7 @@ def test_training_refuses_to_replace_a_pilot_by_accident(trained):
 def test_a_name_clash_is_found_before_any_training_starts(trained, monkeypatch):
     # Make "training" fail loudly: if train() got that far, the name check came too late,
     # after (in real life) maybe an hour of training thrown away.
-    from ai import train as train_module
+    import train as train_module
 
     def no_training(*args, **kwargs):
         raise AssertionError("training started despite the name clash")
@@ -178,7 +178,7 @@ def test_keep_last_keeps_the_final_network(ticks):
 
 def test_keep_best_keeps_the_best_tested_checkpoint(tmp_path, monkeypatch):
     # Make the first checkpoint test best, so "best" and "last" really differ.
-    from ai import train as train_module
+    import train as train_module
 
     real_check = train_module.Checkpoints.check
 
@@ -195,7 +195,7 @@ def test_keep_best_keeps_the_best_tested_checkpoint(tmp_path, monkeypatch):
 
 
 def test_the_best_test_has_the_most_landings_then_the_highest_reward():
-    from ai.train import Checkpoints
+    from train import Checkpoints
 
     checkpoints = Checkpoints(1, None, None, 1)
     checkpoints.results = [{"steps": 1, "landed": 0.5, "reward": 90.0},
@@ -209,7 +209,7 @@ def test_checkpoint_tests_use_the_same_starts_every_time(ticks, tmp_path):
     # The same network, tested twice by the checkpoint code itself, scores exactly the same.
     from stable_baselines3.common.logger import configure
 
-    from ai.train import Checkpoints
+    from train import Checkpoints
 
     folder, manifest = ticks
     model = TrainedPilot("ticks", folder).model
@@ -224,7 +224,7 @@ def test_checkpoint_tests_use_the_same_starts_every_time(ticks, tmp_path):
 
 def test_an_unknown_keep_is_refused_before_training(tmp_path, monkeypatch):
     # As with name clashes: "training" fails loudly, so a missing check can't hide (or hang).
-    from ai import train as train_module
+    import train as train_module
 
     def no_training(*args, **kwargs):
         raise AssertionError("training started with an unknown keep")
@@ -336,7 +336,7 @@ def test_the_continued_network_really_learned(lessons):
 
 
 def refuse_to_learn(monkeypatch):
-    from ai import train as train_module
+    import train as train_module
 
     def no_training(*args, **kwargs):
         raise AssertionError("training started despite the problem")

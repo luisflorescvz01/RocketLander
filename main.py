@@ -2,14 +2,14 @@
 
 import pygame
 
-from game.effects import Explosion
-from game.hud import (
+from effects import Explosion
+from hud import (
     FLIGHT_CONTROLS, MENU_CONTROLS, PANELS_BOTTOM, draw_controls, draw_hud, draw_paused,
     draw_result, load_fonts,
 )
-from game.menu import MENU_WIDTH, Menu
-from sim.physics import DT, Rocket
-from game.scene import GROUND_Y, HEIGHT, WIDTH, Camera, draw_scene
+from menu import MENU_WIDTH, Menu
+from physics import DT, Rocket
+from scene import GROUND_Y, HEIGHT, WIDTH, Camera, draw_scene
 
 # --- Settings -------------------------------------------------------------
 FPS = 60                     # Frames per second we aim for.

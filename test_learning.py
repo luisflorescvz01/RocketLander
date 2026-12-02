@@ -11,8 +11,8 @@ import torch
 from stable_baselines3 import PPO
 from stable_baselines3.common.env_checker import check_env
 
-from ai.rocket_env import RocketLanderEnv
-from sim.stages import BUILTIN_STAGES
+from rocket_env import RocketLanderEnv
+from stages import BUILTIN_STAGES
 
 torch.set_num_threads(1)         # Small networks: one thread is fastest.
 

@@ -4,8 +4,8 @@ import math
 
 import pygame
 
-from game.effects import blend
-from sim.physics import ROCKET_WIDTH, ROCKET_HEIGHT
+from effects import blend
+from physics import ROCKET_WIDTH, ROCKET_HEIGHT
 
 BODY_COLOR = (244, 246, 248)             # Clean white hull.
 SCORCHED_COLOR = (170, 158, 150)         # The hull after a crash.

@@ -1,8 +1,8 @@
 """Train a pilot with PPO (Stable-Baselines3) and save it in pilots/<name>/.
 
-Run it with:  .\\.venv\\Scripts\\python.exe -m ai.train --name RL-01 --stage Gentle
-Continue it:  .\\.venv\\Scripts\\python.exe -m ai.train --name RL-02 --stage Worlds --start-from RL-01
-All options:  .\\.venv\\Scripts\\python.exe -m ai.train --help
+Run it with:  .\\.venv\\Scripts\\python.exe train.py --name RL-01 --stage Gentle
+Continue it:  .\\.venv\\Scripts\\python.exe train.py --name RL-02 --stage Worlds --start-from RL-01
+All options:  .\\.venv\\Scripts\\python.exe train.py --help
 
 Every checkpoint is saved and tested on fixed starts while it trains; the finished pilot's
 pilot.json records how it was trained, every test, and its lessons (the stages it trained
@@ -22,12 +22,12 @@ from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
 
-from ai.evaluate import OUTCOMES, evaluate
-from ai.pilot_store import PILOTS_FOLDER, check_name, load_manifest, pilot_folder, save_pilot
-from ai.pilots import NetworkPilot
-from ai.rewards import Rewards
-from ai.rocket_env import DEFAULT_FEATURES, RocketLanderEnv
-from sim.stages import BUILTIN_STAGES
+from evaluate import OUTCOMES, evaluate
+from pilot_store import PILOTS_FOLDER, check_name, load_manifest, pilot_folder, save_pilot
+from pilots import NetworkPilot
+from rewards import Rewards
+from rocket_env import DEFAULT_FEATURES, RocketLanderEnv
+from stages import BUILTIN_STAGES
 
 RECENT_EPISODES = 100        # Progress reports average over this many latest episodes.
 RUNS_FOLDER = "runs"         # TensorBoard's charts go here, one folder per training run.
