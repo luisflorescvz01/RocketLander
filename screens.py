@@ -33,6 +33,9 @@ class Screen:
     def draw(self, surface):
         """Paint the whole window."""
 
+    def close(self):
+        """Called once when the game closes, to tidy up (like a training still running)."""
+
 
 class App:
     """Holds the screens, the current one, and what they all share (like the fonts)."""
@@ -54,6 +57,11 @@ class App:
 
     def quit(self):
         self.running = False
+
+    def close(self):
+        """The game is closing: let every screen tidy up."""
+        for screen in self.screens.values():
+            screen.close()
 
     def frame(self, events, surface):
         """One frame: the events go to the current screen, then it updates and draws."""

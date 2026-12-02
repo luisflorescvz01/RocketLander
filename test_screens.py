@@ -91,6 +91,7 @@ def test_fly_always_opens_on_its_menu_and_keeps_the_settings(app, surface):
 # --- Choices that aren't built yet -----------------------------------------------------------
 
 def test_choices_without_a_screen_cant_be_opened(app, surface):
+    del app.screens["lab"]                            # As it was before step 30.
     app.frame([], surface)
     for name in ("lab",):
         app.frame([click(choice_center(app, name))], surface)
@@ -98,6 +99,7 @@ def test_choices_without_a_screen_cant_be_opened(app, surface):
 
 
 def test_the_arrow_keys_skip_choices_that_cant_be_opened(app, surface):
+    del app.screens["lab"]                            # As it was before step 30.
     # Fly, Pilots and Stages are built; the Training Lab, right after Fly, isn't yet.
     app.frame([key(pygame.K_DOWN)], surface)
     assert CHOICES[app.screens["home"].selected][0] == "pilots"
@@ -106,7 +108,8 @@ def test_the_arrow_keys_skip_choices_that_cant_be_opened(app, surface):
 
 
 def test_adding_a_screen_brings_its_choice_to_life(app, surface):
-    app.add("lab", Screen(app))                       # Any screen called "lab".
+    del app.screens["lab"]                            # As it was before step 30...
+    app.add("lab", Screen(app))                       # ...then any screen called "lab".
     app.frame([key(pygame.K_DOWN)], surface)
     assert CHOICES[app.screens["home"].selected][0] == "lab"
     app.frame([key(pygame.K_RETURN)], surface)
