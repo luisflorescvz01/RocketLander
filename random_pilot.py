@@ -10,7 +10,7 @@ import argparse
 from collections import Counter
 
 from rocket_env import RocketLanderEnv
-from stages import BUILTIN_STAGES
+from stage_store import stage_argument
 
 RESULT_SECONDS = 1.5         # When watching: how long each episode's result stays on screen.
 
@@ -20,22 +20,22 @@ def parse_arguments():
     parser = argparse.ArgumentParser(description="Fly the rocket with random actions.")
     parser.add_argument("--episodes", type=int, default=20, help="how many episodes (20)")
     parser.add_argument("--seed", type=int, default=0, help="the same seed repeats a run (0)")
-    parser.add_argument("--stage", choices=sorted(BUILTIN_STAGES), default="Classic",
-                        help="where episodes start (Classic)")
+    parser.add_argument("--stage", type=stage_argument, default="Classic",
+                        help="where episodes start: a built-in stage, or one you saved (Classic)")
     parser.add_argument("--watch", action="store_true", help="show the flights in a window")
     return parser.parse_args()
 
 
 def main():
     args = parse_arguments()
-    env = RocketLanderEnv(BUILTIN_STAGES[args.stage],
+    env = RocketLanderEnv(args.stage,
                           render_mode="human" if args.watch else None)
     # The action space has its own random generator: seeding it makes the "random" pilot
     # press exactly the same buttons every run, so results can be compared.
     env.action_space.seed(args.seed)
     outcomes = Counter()          # A dictionary that counts: outcomes["crashed"] += 1.
 
-    print(f"Stage {args.stage}, seed {args.seed}")
+    print(f"Stage {args.stage.name}, seed {args.seed}")
     print(f"{'episode':>7}  {'outcome':<14}{'decisions':>9}{'time':>8}{'fuel':>8}")
     # Seed only the first reset: the stage then draws a new start for every episode, and
     # the whole series repeats exactly with the same seed.

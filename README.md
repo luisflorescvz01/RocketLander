@@ -17,7 +17,15 @@ python -m venv .venv
 ```
 
 The game opens on the Home screen. Choose Fly (Enter, or click it) to fly the rocket
-yourself; the Training Lab, Pilots and Stages arrive during Phase 4. Esc on Home quits.
+yourself, or Stages to make your own starts; the Training Lab and Pilots arrive during
+Phase 4. Esc on Home quits.
+
+Stages lists every stage. Built-in ones are look-only (COPY makes your own); yours can be
+changed, renamed and deleted. Each setting is left at its default, fixed, or a random range:
+click its chip to switch. Leaving unsaved changes, or deleting, takes a second press. The
+preview on the right shows a dozen starts the stage can give, with arrows for where each
+one drifts, and lists the settings a picture can't show (fuel, gravity); NEW SAMPLES draws
+another dozen.
 
 Fly opens on a menu where you choose how the flight starts: altitude, distance from the
 pad, vertical and sideways speed, tilt, fuel, and gravity (with Moon, Mars and Earth presets).
@@ -57,7 +65,9 @@ a crash, flying out of bounds, or after 30 s.
 Each episode starts from a stage: fixed values or random ranges for any start setting
 (`stages.py` has Classic, Gentle, Anywhere, Mars, Moon, and Worlds, where the gravity
 changes every episode, from the Moon's to Earth's). The same seed always gives the same
-series of starts. The environment is registered as `RocketLander-v0`, and can draw itself
+series of starts. Your own stages are saved in `stages/<name>.json` (`stage_store.py`), and
+every command takes them by name like the built-in ones: `--stage Canyon`. The environment is
+registered as `RocketLander-v0`, and can draw itself
 with the game's own drawing code (`render_mode="human"` or `"rgb_array"`).
 
 Try a pilot that presses random buttons, then watch it in a window:
@@ -322,6 +332,8 @@ star marks the gravities inside its training range; the others test generalizati
 | `main.py` | Opens the window and runs the screens. |
 | `screens.py` | The screen system: what every screen does, and the App that shows one. |
 | `screen_home.py` | The Home screen: a choice for each part of the game. |
+| `screen_stages.py` | The Stages screen: look at stages, make and save your own. |
+| `preview.py` | A stage's preview: a map of a dozen of its starts. |
 | `screen_flight.py` | The Fly screen: the start menu, then flying (menu, flying, paused). |
 | `ui_kit.py` | Building blocks for the screens: buttons, choices, a text box, a scrolling list, and a default / fixed / range editor for one start setting. |
 | `scene.py` | Draws the world: camera, grid, ground, pad, rocket, explosion. |
@@ -330,6 +342,7 @@ star marks the gravities inside its training range; the others test generalizati
 | `menu.py` | The start menu: the start settings and the Start button. |
 | `fields.py` | Every start setting, defined once: limits, steps and units. |
 | `stages.py` | Stages: named starts with fixed values or random ranges. |
+| `stage_store.py` | Saves and loads your own stages: `stages/<name>.json`. |
 | `effects.py` | The explosion. Visual only, and it never affects the physics. |
 | `rocket_env.py` | The Gymnasium environment an AI pilot flies in. |
 | `random_pilot.py` | A pilot that acts at random, to try the environment. |
@@ -348,6 +361,9 @@ star marks the gravities inside its training range; the others test generalizati
 | `test_pilot_store.py` | Automated checks for training, saving and loading pilots. |
 | `test_experiments.py` | Automated checks for `experiments.py`, and the whole pipeline. |
 | `test_screens.py` | Automated checks for moving between screens, and the Home screen. |
+| `test_preview.py` | Automated checks for the preview's starts and map. |
+| `test_screen_stages.py` | Automated checks for the Stages screen's rules. |
+| `test_stage_store.py` | Automated checks for saved stages, in every command. |
 | `test_ui_kit.py` | Automated checks for the text box, the list and the value editor. |
 
 ## Progress

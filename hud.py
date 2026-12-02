@@ -325,6 +325,7 @@ FLIGHT_CONTROLS = [("W", "S", "throttle"), ("Z", "full"), ("X", "cut"), ("A", "D
 MENU_CONTROLS = [("↑", "↓", "choose"), ("←", "→", "change"),
                  ("Space", "Enter", "start"), ("Esc", "home")]
 HOME_CONTROLS = [("↑", "↓", "choose"), ("Enter", "open"), ("Esc", "quit")]
+STAGES_CONTROLS = [("↑", "↓", "choose"), ("Enter", "save"), ("Esc", "home")]
 KEY_COLOR = (236, 240, 242)              # Key caps, on the dark ground.
 KEY_TEXT_COLOR = (40, 48, 52)
 CONTROLS_TEXT_COLOR = (205, 214, 219)

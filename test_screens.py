@@ -92,22 +92,25 @@ def test_fly_always_opens_on_its_menu_and_keeps_the_settings(app, surface):
 
 def test_choices_without_a_screen_cant_be_opened(app, surface):
     app.frame([], surface)
-    for name in ("lab", "pilots", "stages"):
+    for name in ("lab", "pilots"):
         app.frame([click(choice_center(app, name))], surface)
         assert app.current is app.screens["home"]
 
 
 def test_the_arrow_keys_skip_choices_that_cant_be_opened(app, surface):
-    app.frame([key(pygame.K_DOWN), key(pygame.K_DOWN)], surface)
-    assert app.screens["home"].selected == 0          # Fly is the only one, for now.
+    # Fly and Stages are built; the Training Lab and Pilots in between aren't yet.
+    app.frame([key(pygame.K_DOWN)], surface)
+    assert CHOICES[app.screens["home"].selected][0] == "stages"
+    app.frame([key(pygame.K_DOWN)], surface)
+    assert app.screens["home"].selected == 0
 
 
 def test_adding_a_screen_brings_its_choice_to_life(app, surface):
-    app.add("stages", Screen(app))                    # Any screen called "stages".
+    app.add("pilots", Screen(app))                    # Any screen called "pilots".
     app.frame([key(pygame.K_DOWN)], surface)
-    assert CHOICES[app.screens["home"].selected][0] == "stages"
+    assert CHOICES[app.screens["home"].selected][0] == "pilots"
     app.frame([key(pygame.K_RETURN)], surface)
-    assert app.current is app.screens["stages"]
+    assert app.current is app.screens["pilots"]
 
 
 # --- Buttons ---------------------------------------------------------------------------------

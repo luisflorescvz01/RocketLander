@@ -16,6 +16,7 @@ from evaluate import compare, evaluate
 from pilot_store import load_manifest
 from pilots import TrainedPilot
 from physics import StartSettings
+from stage_store import find_stage, stage_names
 from stages import BUILTIN_STAGES, Stage, is_range
 from train import lessons
 
@@ -72,14 +73,15 @@ def stage_cell(landed, trained):
 
 
 def every_stage(names, episodes):
-    """Print each pilot's landing rate on every built-in stage, on the exam's starts."""
-    stage_names = list(BUILTIN_STAGES)
-    reports = compare(names, stage_names, episodes, EXAM_SEED)
-    print(f"\n{'landed, every stage':<22}" + "".join(f"{name:>9} " for name in stage_names))
+    """Print each pilot's landing rate on every stage (built-in and saved), on the exam's
+    starts."""
+    stages = stage_names()
+    reports = compare(names, stages, episodes, EXAM_SEED)
+    print(f"\n{'landed, every stage':<22}" + "".join(f"{name:>9} " for name in stages))
     for name in names:
         trained = trained_stages(load_manifest(name))
         cells = [stage_cell(reports[(name, stage)].rate("landed"), stage in trained)
-                 for stage in stage_names]
+                 for stage in stages]
         print(f"{name:<22}" + "".join(f"{cell:>10}" for cell in cells))
     print(f"{'':<22}* a stage the pilot trained on")
 
@@ -89,9 +91,17 @@ def every_stage(names, episodes):
 SWEEP_GRAVITIES = [1.0, 1.62, 2.5, 3.71, 5.0, 7.5, 9.81, 12.0, 15.0]
 
 
+def stage_or_none(name):
+    """A stage by name (built-in or saved), or None if there's none by that name anymore."""
+    try:
+        return find_stage(name)
+    except (FileNotFoundError, ValueError):
+        return None
+
+
 def gravity_ranges(manifest):
     """The (low, high) gravity ranges a pilot trained in, one per lesson."""
-    stages = [BUILTIN_STAGES.get(lesson["stage"]) for lesson in lessons(manifest)]
+    stages = [stage_or_none(lesson["stage"]) for lesson in lessons(manifest)]
     # The manifest's own stage is saved in full, even if it isn't a built-in one.
     stages[-1] = Stage.from_dict(manifest["stage"])
     ranges = []
@@ -133,7 +143,7 @@ def main():
     parser.add_argument("--episodes", type=int, default=200,
                         help="fresh starts in the final exam (200)")
     parser.add_argument("--every-stage", action="store_true",
-                        help="also fly every pilot on every built-in stage")
+                        help="also fly every pilot on every stage, built-in and saved")
     parser.add_argument("--gravity-sweep", action="store_true",
                         help="also fly every pilot at gravities from 1 to 15 m/s²")
     args = parser.parse_args()

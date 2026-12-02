@@ -12,7 +12,7 @@ from physics import StartSettings
 from pilot_store import list_pilots
 from pilots import Autopilot, EngineOffPilot, RandomPilot, TrainedPilot
 from rocket_env import RocketLanderEnv
-from stages import BUILTIN_STAGES
+from stage_store import find_stage, stage_argument, stage_names
 
 OUTCOMES = ("landed", "off_pad", "crashed", "out_of_bounds", "timeout")   # Best first.
 
@@ -128,7 +128,7 @@ def compare(pilot_names, stage_names, episodes=100, seed=0):
     for pilot_name in pilot_names:
         pilot = make_pilot(pilot_name)           # Loaded once, flown on every stage.
         for stage_name in stage_names:
-            reports[(pilot_name, stage_name)] = evaluate(pilot, BUILTIN_STAGES[stage_name],
+            reports[(pilot_name, stage_name)] = evaluate(pilot, find_stage(stage_name),
                                                          episodes, seed)
     return reports
 
@@ -155,8 +155,8 @@ def parse_arguments():
     parser.add_argument("--pilot", default="random",
                         help=f"which pilot flies: {', '.join(sorted(PILOTS))}, "
                              "or the name of a trained pilot (random)")
-    parser.add_argument("--stage", choices=sorted(BUILTIN_STAGES), default="Gentle",
-                        help="where episodes start (Gentle)")
+    parser.add_argument("--stage", type=stage_argument, default="Gentle",
+                        help="where episodes start: a built-in stage, or one you saved (Gentle)")
     parser.add_argument("--episodes", type=int, default=100, help="how many episodes (100)")
     parser.add_argument("--seed", type=int, default=0, help="which series of starts (0)")
     parser.add_argument("--watch", action="store_true", help="show the flights in a window")
@@ -168,17 +168,17 @@ def parse_arguments():
 def main():
     args = parse_arguments()
     if args.compare:
-        pilot_names, stage_names = list(PILOTS) + list_pilots(), list(BUILTIN_STAGES)
+        pilot_names, stages = list(PILOTS) + list_pilots(), stage_names()
         print(f"{args.episodes} episodes per cell, seed {args.seed}: "
               "the same starts for every pilot.\n")
-        reports = compare(pilot_names, stage_names, args.episodes, args.seed)
-        print_comparison(reports, pilot_names, stage_names)
+        reports = compare(pilot_names, stages, args.episodes, args.seed)
+        print_comparison(reports, pilot_names, stages)
         return
     try:
         pilot = make_pilot(args.pilot)
     except (FileNotFoundError, ValueError) as problem:
         raise SystemExit(f"Can't evaluate: {problem}")
-    report = evaluate(pilot, BUILTIN_STAGES[args.stage], args.episodes, args.seed,
+    report = evaluate(pilot, args.stage, args.episodes, args.seed,
                       render_mode="human" if args.watch else None)
     print_report(report)
 
