@@ -223,6 +223,29 @@ carry over well, but other gravities don't: the Moon fails for all of them, and 
 luck (0% to 97%, depending on the seed). The pilots see the gravity, but it never changed
 while they trained, so they never learned what it means.
 
+Then specialists (1M steps on one stage) against a generalist (1M steps on Worlds), two
+seeds each, with `--keep best`:
+
+| Landed | Classic | Gentle | Anywhere | Mars | Moon | Worlds |
+| --- | --- | --- | --- | --- | --- | --- |
+| b256-s0 | 100% | 100%* | 82% | 89% | 12% | 84% |
+| b256-s1 | 100% | 100%* | 80% | 80% | 0% | 79% |
+| mars-s0 | 100% | 78% | 40% | 82%* | 0% | 70% |
+| mars-s1 | 100% | 100% | 57% | 100%* | 26% | 94% |
+| moon-s0 | 100% | 66% | 15% | 82% | 52%* | 71% |
+| moon-s1 | 0% | 0% | 10% | 80% | 56%* | 70% |
+| worlds-s0 | 100% | 55% | 30% | 78% | 56% | 84%* |
+| worlds-s1 | 0% | 52% | 32% | 72% | 59% | 81%* |
+
+- The Moon is the hard stage, even for its own specialists: about half their flights touch
+  down gently but just beside the pad (off_pad, +20 reward), and their learning curves sat
+  at 50-60% for the last 500k steps. Landing beside the pad is safe and pays a little, so
+  the pilots settled there.
+- The generalist does lift the Moon (0-12% for Earth pilots, 56-59%), but pays for it on
+  Earth: 52-55% on Gentle against 100% for an Earth specialist. Spreading 1M steps over
+  every gravity left it good at none of them yet.
+- Classic is a single start, so each pilot either always lands it or never does.
+
 ## Files
 
 | File | What it does |
