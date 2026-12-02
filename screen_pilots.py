@@ -2,7 +2,8 @@
 
 On the left, the list of saved pilots. On the right, the chosen one: how it was trained
 (its stages, steps, settings), and a chart of its checkpoint tests, with the network that
-was kept marked. DELETE removes a pilot for good, so it takes a second press.
+was kept marked. WATCH shows it flying, on any stage (its own one to begin with). DELETE
+removes a pilot for good, so it takes a second press.
 
 Only manifests are read here, which is quick: the networks themselves (and PyTorch) are
 loaded only when a pilot flies.
@@ -18,9 +19,11 @@ from hud import (
     draw_controls, header, panel,
 )
 from pilot_store import PILOTS_FOLDER, delete_pilot, lessons, list_pilots, load_manifest
+from stage_store import STAGES_FOLDER, all_stages
+from stages import Stage
 from scene import GROUND_COLOR, GROUND_Y, SKY_COLOR, WIDTH
 from screens import Screen
-from ui_kit import Button, ListView, hit, small_button
+from ui_kit import Button, ListView, arrow_button, hit, small_button
 
 LIST_WIDTH = 300
 DETAIL_LEFT = MARGIN + LIST_WIDTH + MARGIN
@@ -80,9 +83,12 @@ def checkpoint_series(manifest):
 
 class PilotsScreen(Screen):
 
-    def __init__(self, app, folder=PILOTS_FOLDER):
+    def __init__(self, app, folder=PILOTS_FOLDER, stages_folder=STAGES_FOLDER):
         super().__init__(app)
         self.folder = folder
+        self.stages_folder = stages_folder
+        self.stages = []         # (name, Stage) pairs WATCH can fly the chosen pilot on...
+        self.stage_index = 0     # ...and which one, moved with the arrows.
         self.list = ListView((MARGIN + PADDING, 46, LIST_WIDTH - 2 * PADDING, 528))
         self.names = []
         self.manifests = {}      # Name -> manifest, or the reason it can't be read.
@@ -112,6 +118,32 @@ class PilotsScreen(Screen):
         if keep in self.names:
             self.list.select(self.names.index(keep))
         self.pending = None
+        self.pick_stages()
+
+    def pick_stages(self):
+        """The stages to watch the chosen pilot on: every stage, starting at its own. A
+        pilot trained on a stage that's since been deleted still has it in its manifest."""
+        self.stages = list(all_stages(self.stages_folder).items())
+        manifest = self.manifests.get(self.selected())
+        self.stage_index = 0
+        if isinstance(manifest, dict):
+            own = manifest["stage"]["name"]
+            names = [name for name, _ in self.stages]
+            if own not in names:
+                self.stages.insert(0, (own, Stage.from_dict(manifest["stage"])))
+                names.insert(0, own)
+            self.stage_index = names.index(own)
+
+    def change_stage(self, direction):
+        self.stage_index = (self.stage_index + direction) % len(self.stages)
+
+    def can_watch(self):
+        return isinstance(self.manifests.get(self.selected()), dict)
+
+    def watch(self):
+        if self.can_watch():
+            _, stage = self.stages[self.stage_index]
+            self.app.screens["watch"].watch(self.selected(), stage, self.folder)
 
     def selected(self):
         return None if self.list.selected is None else self.names[self.list.selected]
@@ -140,19 +172,28 @@ class PilotsScreen(Screen):
     # --- Keys and clicks -----------------------------------------------------------------------
 
     def handle(self, event):
-        if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
-            self.app.show("home")
-            return
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_ESCAPE:
+                self.app.show("home")
+                return
+            if event.key in (pygame.K_LEFT, pygame.K_RIGHT):
+                self.change_stage(-1 if event.key == pygame.K_LEFT else +1)
+                return
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             action = hit(self.buttons, event.pos)
             if action:
-                getattr(self, action)()
+                # An action is a method's name, maybe with what to pass it:
+                # "delete", or ("change_stage", -1).
+                name, *arguments = action if isinstance(action, tuple) else (action,)
+                getattr(self, name)(*arguments)
                 return
         before = self.list.selected
-        self.list.handle(event)
-        if self.list.selected != before:
-            self.pending = None             # Another pilot: DELETE starts over.
+        if self.list.handle(event) == "activate":
+            self.watch()                    # Enter, or a second click on the same pilot.
+        elif self.list.selected != before:
+            self.pending = None             # Another pilot: DELETE starts over...
             self.say("")
+            self.pick_stages()              # ...and WATCH starts at its own stage.
 
     # --- Drawing -------------------------------------------------------------------------------
 
@@ -218,7 +259,27 @@ class PilotsScreen(Screen):
         small_button(surface, fonts, delete, "DELETE", mouse,
                      DANGER_COLOR if armed else None, enabled)
         self.buttons.append(Button(delete, "delete", enabled))
+        # Watch it fly on, then the stage between two arrows, then the button.
+        left, middle = DETAIL_LEFT + PADDING, delete.centery
+        can_watch = self.can_watch()
+        label = fonts["label"].render("Watch it fly on", True, LABEL_COLOR)
+        surface.blit(label, label.get_rect(midleft=(left, middle)))
+        less = pygame.Rect(left + 120, middle - 9, 18, 18)
+        more = less.move(18 + 170, 0)
+        for rect, direction in ((less, -1), (more, +1)):
+            arrow_button(surface, rect, direction, mouse)
+            self.buttons.append(Button(rect, ("change_stage", direction), can_watch))
+        if self.stages:
+            name = self.stages[self.stage_index][0]
+            manifest = self.manifests.get(self.selected())
+            if isinstance(manifest, dict) and name == manifest["stage"]["name"]:
+                name = name + " (its own)"
+            image = fonts["value"].render(name, True, VALUE_COLOR)
+            surface.blit(image, image.get_rect(center=((less.right + more.left) / 2, middle)))
+        watch = pygame.Rect(more.right + 12, delete.top, 120, delete.height)
+        small_button(surface, fonts, watch, "WATCH", mouse, GOOD_COLOR if can_watch else None,
+                     can_watch)
+        self.buttons.append(Button(watch, "watch", can_watch))
         if self.message:
             image = fonts["label"].render(self.message, True, self.message_color)
-            surface.blit(image, image.get_rect(midleft=(DETAIL_LEFT + PADDING,
-                                                        delete.centery)))
+            surface.blit(image, image.get_rect(bottomleft=(left, delete.top - 8)))
