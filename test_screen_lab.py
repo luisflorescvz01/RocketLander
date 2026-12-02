@@ -17,7 +17,9 @@ import screen_lab
 from main import make_app
 from pilot_store import PILOT_FORMAT, list_pilots, load_manifest, pilot_folder
 from scene import HEIGHT, WIDTH
-from screen_lab import LabScreen, first_free_name, pilot_name_problem
+from screen_lab import (
+    OUTCOME_COLORS, LabScreen, first_free_name, pilot_name_problem, strip_bars,
+)
 from screen_pilots import PilotsScreen
 from stages import BUILTIN_STAGES
 
@@ -250,3 +252,56 @@ def test_a_real_training_from_start_to_the_pilots_screen(tmp_path, monkeypatch):
     assert load_manifest("RL-01", tmp_path)["steps"] == 2048
     lab.see_pilots()
     assert app.current.selected() == "RL-01"
+
+
+# --- The outcome strip ---------------------------------------------------------------------------
+
+STRIP_RECT = pygame.Rect(100, 50, 400, 20)
+
+
+def test_a_strip_fills_from_the_right_newest_last():
+    bars = strip_bars(["crashed", "landed"], STRIP_RECT, capacity=4)
+    (first, first_color), (last, last_color) = bars
+    assert last.right == STRIP_RECT.right and last_color == OUTCOME_COLORS["landed"]
+    assert first.right == last.left and first_color == OUTCOME_COLORS["crashed"]
+    assert first.width == last.width == 100            # A quarter of the strip each.
+
+
+def test_a_full_strip_covers_it_exactly_without_gaps():
+    # 400 pixels for 7 bars: 57.14... each, so rounding matters (as in the Lab: 532 for 200).
+    bars = strip_bars(["landed", "off_pad", "timeout"] * 2 + ["out_of_bounds"], STRIP_RECT,
+                      capacity=7)
+    assert bars[0][0].left == STRIP_RECT.left and bars[-1][0].right == STRIP_RECT.right
+    assert all(a.right == b.left for (a, _), (b, _) in zip(bars, bars[1:]))
+    assert all(rect.height == STRIP_RECT.height for rect, _ in bars)
+
+
+def test_an_empty_strip_has_no_bars():
+    assert strip_bars([], STRIP_RECT) == []
+
+
+def test_the_charts_span_the_whole_training(lab, monkeypatch):
+    # The x axis goes from where training started to its goal, so the lines fill up from
+    # the left as it goes: here a continued pilot, from 1M to 3M.
+    import screen_lab as module
+
+    seen = []
+    real_draw_chart = module.draw_chart
+    monkeypatch.setattr(module, "draw_chart",
+                        lambda *args, **kwargs: seen.append(args[4]) or real_draw_chart(*args, **kwargs))
+    lab.start()
+    FakeJob.made[-1].batches = [[{"kind": "started", "steps": 1_000_000, "goal": 3_000_000}],
+                                [PROGRESS]]
+    frame(lab), frame(lab)
+    assert all((axes.x_low, axes.x_high) == (1_000_000, 3_000_000) for axes in seen[-2:])
+
+
+def test_before_training_the_charts_show_the_steps_chosen(lab, monkeypatch):
+    import screen_lab as module
+
+    seen = []
+    real_draw_chart = module.draw_chart
+    monkeypatch.setattr(module, "draw_chart",
+                        lambda *args, **kwargs: seen.append(args[4]) or real_draw_chart(*args, **kwargs))
+    frame(lab)
+    assert (seen[0].x_low, seen[0].x_high) == (0, 1_000_000)

@@ -3,8 +3,10 @@
 On the left, the setup: the pilot's name, the stage, how many steps, a pilot to start from
 (or a new network), which network to keep, and the seed. START runs a TrainingJob (training
 in its own process, so the window stays smooth). On the right, how it's going, worked out
-by TrainingProgress from the job's messages. STOP ends training early: the pilot so far
-is still tested and saved.
+by TrainingProgress from the job's messages: the numbers at the top, then charts of the
+landed rate and the reward over the whole training, the checkpoint tests, and a strip of
+the latest episodes' outcomes. STOP ends training early: the pilot so far is still tested
+and saved.
 
 Training goes on if you leave the Lab, and the Lab catches up on its messages when you're
 back. Closing the game stops it cleanly (see close()): the pilot is saved, and no training
@@ -15,17 +17,18 @@ import time
 
 import pygame
 
-from charts import steps_text
+from charts import Axes, Series, draw_chart, steps_text, value_axis
 from hud import (
-    DANGER_COLOR, GOOD_COLOR, LAB_CONTROLS, LABEL_COLOR, MARGIN, PADDING, TRACK_COLOR,
-    VALUE_COLOR, WARN_COLOR, draw_controls, header, panel, wrap,
+    CRASHED_COLOR, DANGER_COLOR, GOOD_COLOR, LAB_CONTROLS, LABEL_COLOR, LANDED_COLOR, MARGIN,
+    OFF_PAD_COLOR, PADDING, TRACK_COLOR, VALUE_COLOR, WARN_COLOR, draw_controls, header, panel,
+    wrap,
 )
 from pilot_store import NAME_PATTERN, PILOTS_FOLDER, list_pilots, pilot_folder
 from scene import GROUND_COLOR, GROUND_Y, SKY_COLOR, WIDTH
 from screens import Screen
 from stage_store import STAGES_FOLDER, all_stages
 from training_job import TrainingJob
-from training_progress import TrainingProgress, duration_text
+from training_progress import STRIP, TrainingProgress, duration_text
 from ui_kit import NAME_CHARACTERS, Button, TextInput, arrow_button, hit, small_button
 
 SETUP_WIDTH = 360
@@ -35,6 +38,17 @@ PANEL_HEIGHT = GROUND_Y - 12 - MARGIN
 STATUS_HEIGHT = 200
 ROW = 40                     # Pixels per setup row.
 BUTTON_HEIGHT = 34
+
+LEARN_TOP = MARGIN + STATUS_HEIGHT + MARGIN   # The charts and the viewport, below.
+LEARN_HEIGHT = GROUND_Y - 12 - LEARN_TOP
+VIEW_WIDTH = 320             # The viewport, right of the charts.
+CHARTS_WIDTH = STATUS_WIDTH - VIEW_WIDTH - MARGIN
+VIEW_LEFT = STATUS_LEFT + CHARTS_WIDTH + MARGIN
+TRAINING_LINE_COLOR = (120, 190, 150)        # The training curve: a lighter green...
+TEST_LINE_COLOR = LANDED_COLOR               # ...than the checkpoint tests on top of it.
+REWARD_LINE_COLOR = (225, 140, 50)
+OUTCOME_COLORS = {"landed": LANDED_COLOR, "off_pad": OFF_PAD_COLOR, "crashed": CRASHED_COLOR,
+                  "out_of_bounds": (140, 100, 165), "timeout": (160, 170, 175)}
 
 STEP_CHOICES = [100_000, 250_000, 500_000, 1_000_000, 2_000_000, 5_000_000]
 # How the Lab trains: the command line's defaults, chosen by the step 23 experiments.
@@ -49,6 +63,18 @@ def pilot_name_problem(text, folder=PILOTS_FOLDER):
     if pilot_folder(text, folder).exists():
         return "There's a pilot with this name already"
     return None
+
+
+def strip_bars(outcomes, rect, capacity=STRIP):
+    """The outcome strip: a (rectangle, color) per outcome, oldest on the left, the newest
+    against the right edge, each 1/capacity of the width. A strip that isn't full yet
+    fills from the right, like a queue moving left."""
+    width = rect.width / capacity
+    first = rect.right - len(outcomes) * width
+    return [(pygame.Rect(round(first + i * width), rect.top,
+                         max(1, round(first + (i + 1) * width) - round(first + i * width)),
+                         rect.height), OUTCOME_COLORS[outcome])
+            for i, outcome in enumerate(outcomes)]
 
 
 def first_free_name(folder=PILOTS_FOLDER):
@@ -205,6 +231,8 @@ class LabScreen(Screen):
         self.buttons = []
         self.draw_setup(surface, fonts, mouse)
         self.draw_status(surface, fonts, mouse)
+        self.draw_learning(surface, fonts)
+        self.draw_view(surface, fonts)
         draw_controls(surface, fonts, LAB_CONTROLS)
 
     def draw_setup(self, surface, fonts, mouse):
@@ -327,3 +355,57 @@ class LabScreen(Screen):
             surface.blit(fonts["label"].render(label, True, LABEL_COLOR), (left, y))
             surface.blit(fonts["value"].render(value, True, VALUE_COLOR), (left + 150, y + 1))
             y = y + 22
+
+    def draw_learning(self, surface, fonts):
+        """Below the status: the landed rate and the reward over the whole training (so the
+        charts fill up from left to right as it goes), and the outcome strip."""
+        panel(surface, STATUS_LEFT, LEARN_TOP, LEARN_HEIGHT, CHARTS_WIDTH)
+        progress = self.progress
+        left, width = STATUS_LEFT + PADDING, CHARTS_WIDTH - 2 * PADDING
+        if progress is None or progress.goal is None:
+            start, goal = 0, self.value("steps") if progress is None else 1
+        else:
+            start, goal = progress.start_steps, progress.goal
+
+        y = header(surface, fonts, STATUS_LEFT, LEARN_TOP + 4, "LANDED",
+                   "line: training, latest 100 episodes  ·  dots: checkpoint tests",
+                   width=CHARTS_WIDTH)
+        landed = [Series(progress.landed_curve if progress else [], TRAINING_LINE_COLOR),
+                  Series([(test["steps"], test["landed"]) for test in progress.tests]
+                         if progress else [], TEST_LINE_COLOR)]
+        draw_chart(surface, fonts, pygame.Rect(left, y + 2, width, 130), landed,
+                   Axes(start, goal, 0, 1, [0, 0.5, 1]), y_text=lambda v: f"{v:.0%}")
+
+        y = header(surface, fonts, STATUS_LEFT, y + 140, "REWARD",
+                   "average, latest 100 episodes", width=CHARTS_WIDTH)
+        points = progress.reward_curve if progress else []
+        low, high, ticks = value_axis([value for _, value in points], fallback=(-300, 200))
+        draw_chart(surface, fonts, pygame.Rect(left, y + 2, width, 110),
+                   [Series(points, REWARD_LINE_COLOR)], Axes(start, goal, low, high, ticks),
+                   y_text=lambda v: f"{v:+.0f}")
+
+        outcomes = list(progress.strip) if progress else []
+        rate = (f"{outcomes.count('landed') / len(outcomes):.0%} LANDED" if outcomes
+                else "NONE YET")
+        y = header(surface, fonts, STATUS_LEFT, y + 120, f"LATEST {STRIP} EPISODES", rate,
+                   width=CHARTS_WIDTH)
+        strip = pygame.Rect(left, y + 4, width, 22)
+        pygame.draw.rect(surface, TRACK_COLOR, strip)
+        for rect, color in strip_bars(outcomes, strip):
+            pygame.draw.rect(surface, color, rect)
+        x = left
+        for outcome, color in OUTCOME_COLORS.items():           # The key to the colors.
+            pygame.draw.rect(surface, color, (x, strip.bottom + 9, 10, 10), border_radius=2)
+            label = fonts["header"].render(outcome.replace("_", " "), True, LABEL_COLOR)
+            surface.blit(label, (x + 14, strip.bottom + 6))
+            x = x + 14 + label.get_width() + 16
+
+    def draw_view(self, surface, fonts):
+        """Right of the charts: where the newest checkpoint will fly (part 3)."""
+        panel(surface, VIEW_LEFT, LEARN_TOP, LEARN_HEIGHT, VIEW_WIDTH)
+        header(surface, fonts, VIEW_LEFT, LEARN_TOP + 4, "NEWEST CHECKPOINT", width=VIEW_WIDTH)
+        for i, line in enumerate(wrap("Coming in part 3: the newest tested network, flying "
+                                      "the stage as it learns.", fonts["label"],
+                                      VIEW_WIDTH - 2 * PADDING)):
+            surface.blit(fonts["label"].render(line, True, LABEL_COLOR),
+                         (VIEW_LEFT + PADDING, LEARN_TOP + 40 + 20 * i))

@@ -22,7 +22,9 @@ Pilots, and Stages. Esc on Home quits.
 The Training Lab trains a new pilot without leaving the game. Set it up on the left (its
 name, the stage, the steps, a pilot to start from, which network to keep, the seed) and
 press START: training runs in its own process, 12 rockets at once, while the Lab shows
-how far along it is, the time left and its checkpoint tests. STOP ends it early and
+how far along it is, the time left, and charts over the whole training: the landed
+rate (a line for training, dots for the checkpoint tests), the average reward, and a
+strip of the latest 200 episodes, colored by how each one ended. STOP ends it early and
 still saves the pilot so far. Training goes on if you leave the Lab, and closing the
 game stops it cleanly, saving the pilot.
 

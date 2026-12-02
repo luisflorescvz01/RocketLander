@@ -5,6 +5,7 @@ progress). The math (which pixel a value goes to, where the tick marks go) is in
 functions, tested without a window; draw_chart() only paints what they work out.
 """
 
+import math
 from dataclasses import dataclass, field
 
 import pygame
@@ -69,10 +70,36 @@ def x_ticks(low, high, count=6):
     if high <= low:
         return [low]
     rough = (high - low) / count
-    power = 10 ** (len(str(int(rough))) - 1) if rough >= 1 else 1
+    power = 10 ** math.floor(math.log10(rough))      # 0.1, 1, 10, 1000...: rough's scale.
     step = next(m * power for m in (1, 2, 5, 10) if m * power >= rough)
     first = -(-low // step) * step                   # The first multiple of step >= low.
-    return [first + i * step for i in range(int((high - first) // step) + 1)]
+    # How many steps fit, with a hair of tolerance: in floating point, 1 // 0.2 is 4.0, not
+    # 5 (0.2 can't be stored exactly), which would lose the last tick.
+    steps = math.floor((high - first) / step + 1e-9)
+    # round(): stepping by 0.2 in floating point drifts (0.6000000000000001).
+    return [round(first + i * step, 10) for i in range(steps + 1)]
+
+
+def value_axis(values, count=4, fallback=(0, 1)):
+    """A y axis for these values: (low, high, ticks), with low and high on round ticks
+    that cover every value, like -300 to 200 in steps of 100. `fallback` when there are no
+    values; a single value gets a little room around it."""
+    values = list(values)
+    if not values:
+        low, high = fallback
+        return low, high, [low, high]
+    low, high = min(values), max(values)
+    if high == low:
+        room = max(1.0, abs(low) * 0.1)
+        low, high = low - room, high + room
+    ticks = x_ticks(low, high, count)
+    step = ticks[1] - ticks[0] if len(ticks) > 1 else high - low
+    bottom = -(-low // step) * step
+    bottom = bottom - step if bottom > low else bottom      # Round down to a tick...
+    top = (high // step) * step
+    top = top + step if top < high else top                  # ...and up to a tick.
+    count = round((top - bottom) / step)
+    return bottom, top, [round(bottom + i * step, 10) for i in range(count + 1)]
 
 
 def steps_text(steps):
