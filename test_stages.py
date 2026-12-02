@@ -143,3 +143,21 @@ def test_the_environment_starts_where_the_stage_says():
     env.reset(seed=0)
     assert env.rocket.clearance() == pytest.approx(25)
     assert env.rocket.x == 4 and env.rocket.gravity == 3.71
+
+
+# --- Stages that change the world -----------------------------------------------------------------
+
+def test_the_worlds_stage_changes_gravity_between_moon_and_earth():
+    rng = np.random.default_rng(0)
+    gravities = [BUILTIN_STAGES["Worlds"].sample(rng).gravity for _ in range(200)]
+    assert 1.62 <= min(gravities) and max(gravities) <= 9.81
+    assert max(gravities) - min(gravities) > 7       # Really spread out, not one world.
+
+
+def test_the_environment_shows_the_pilot_its_world():
+    env = RocketLanderEnv(BUILTIN_STAGES["Worlds"])
+    seen = set()
+    for seed in range(5):
+        observation, _ = env.reset(seed=seed)
+        seen.add(round(float(observation[env.feature_names.index("gravity")]), 3))
+    assert len(seen) == 5                             # A different gravity every episode.

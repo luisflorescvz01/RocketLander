@@ -126,6 +126,19 @@ manifest with the stage, steps, seed, rewards and the observation features it se
 .\.venv\Scripts\python.exe train.py --name RL-01 --stage Gentle --steps 1000000 --keep best
 ```
 
+The best all-round pilot so far is a generalist: 1M steps on Worlds (every gravity from
+the Moon's to Earth's), then 1M more on top. It lands 96% on Worlds and 100% on Gentle, and
+even copes with gravities heavier than it ever saw (see the experiments below). About 11
+minutes in all:
+
+```powershell
+.\.venv\Scripts\python.exe train.py --name worlds-1 --stage Worlds --steps 1000000 --keep best
+```
+
+```powershell
+.\.venv\Scripts\python.exe train.py --name worlds-2 --stage Worlds --steps 1000000 --keep best --start-from worlds-1
+```
+
 By default 12 rockets fly at once, each in its own process (using several CPU cores), and
 PPO updates the network in batches of 256 decisions. Those defaults come from the
 experiments below. `--no-processes`, `--envs` and `--batch-size` change them.
@@ -149,13 +162,35 @@ checkpoint tests and PPO's own numbers. Open them in your browser at http://loca
 .\.venv\Scripts\python.exe -m tensorboard.main --logdir runs
 ```
 
+`--start-from` continues training a saved pilot's network, on the same stage or another,
+under a new name; the saved pilot is left as it was. The new pilot is tested first as it
+is, and its steps keep counting from where the first lesson ended, so its learning curve
+carries on. `pilot.json` lists its `lessons`: each stage it trained on, and the step it
+ended at.
+
 The `pilots/` and `runs/` folders are kept out of git: each pilot can be trained again from
 its manifest.
 
-### Comparing training settings
+## What the experiments taught
 
 `experiments.py` compares saved pilots: each one's learning curve (its checkpoint tests,
-every 100k steps) and a final exam on 200 fresh starts that no pilot has seen before.
+every 100k steps), a final exam on 200 fresh starts that no pilot has seen before, and,
+with `--every-stage` and `--gravity-sweep`, how far its skills carry. In short:
+
+- Bigger batches train faster, up to a point: 256 learned as well as 64 in 60% of the time;
+  1,024 became unstable. Hence the defaults.
+- One run proves little: the seed alone moved the first 100% by 600k steps.
+- Learning isn't a steady climb (98% to 28% and back), so `--keep best` is worth using.
+- An easy stage first (a curriculum) didn't help on Anywhere: it was learnable directly.
+- Pilots generalize to new positions and speeds, but not to a gravity they never trained
+  with. A generalist trained on every gravity, given enough steps, matches the specialists
+  and even lands gravities beyond its range.
+- Low gravity is the hard direction: on the Moon, pilots tend to settle for touching down
+  just beside the pad.
+
+The details follow, with the command for each experiment.
+
+### Comparing training settings
 
 ```powershell
 .\.venv\Scripts\python.exe experiments.py b64-s0 b64-s1 b256-s0 b256-s1
@@ -175,17 +210,11 @@ which is why `--keep best` is worth using.
 
 ### Lessons: easy stage first (a curriculum)
 
-`--start-from` continues training a saved pilot's network on another stage, under a new
-name; the saved pilot is left as it was. For example, a pilot that lands on Gentle can go
-on to learn Anywhere:
+A Gentle pilot can go on to learn Anywhere with `--start-from`:
 
 ```powershell
 .\.venv\Scripts\python.exe train.py --name cur-s0 --stage Anywhere --steps 1000000 --start-from b256-s0 --keep best
 ```
-
-The new pilot is tested first as it is (how well its Gentle lessons work on Anywhere), and
-its steps keep counting from where the first lesson ended, so its learning curve carries
-on. `pilot.json` lists its `lessons`: each stage it trained on, and the step it ended at.
 
 Step 23 compared both ways on the same 2M-step budget, two seeds each: 1M on Gentle then
 1M on Anywhere (`cur`), against 2M on Anywhere from scratch (`any`):
@@ -310,6 +339,7 @@ star marks the gravities inside its training range; the others test generalizati
 | `test_rewards.py` | Automated checks that the rewards want what we want. |
 | `test_learning.py` | Checks that Stable-Baselines3 works with the environment. |
 | `test_pilot_store.py` | Automated checks for training, saving and loading pilots. |
+| `test_experiments.py` | Automated checks for `experiments.py`, and the whole pipeline. |
 
 ## Progress
 
@@ -321,4 +351,6 @@ star marks the gravities inside its training range; the others test generalizati
 - [x] Phase 2: the RL environment: observations, actions and episodes, stages with random
       starts, rendering, pilots and a fair evaluation, a hand-written autopilot, and
       rewards with potential-based shaping.
-- [ ] Phase 3: learning.
+- [x] Phase 3: learning: a first PPO pilot, saved pilots with manifests, checkpoints
+      tested on fixed starts, TensorBoard charts, faster training, continuing a pilot on
+      another stage, and experiments on settings, curricula and generalization.

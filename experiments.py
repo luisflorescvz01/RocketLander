@@ -140,7 +140,7 @@ def main():
     last = max(load_manifest(name)["steps"] for name in args.names)
     # Every 100k steps, then the very end (PPO's whole rounds can go a little past the goal).
     marks = list(range(100_000, last + 1, 100_000))
-    if marks[-1] != last:
+    if not marks or marks[-1] != last:     # Short runs (under 100k) have only the end.
         marks.append(last)
     learning_curves(args.names, marks)
     final_exam(args.names, args.episodes)

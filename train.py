@@ -1,7 +1,12 @@
 """Train a pilot with PPO (Stable-Baselines3) and save it in pilots/<name>/.
 
 Run it with:  .\\.venv\\Scripts\\python.exe train.py --name RL-01 --stage Gentle
+Continue it:  .\\.venv\\Scripts\\python.exe train.py --name RL-02 --stage Worlds --start-from RL-01
 All options:  .\\.venv\\Scripts\\python.exe train.py --help
+
+Every checkpoint is saved and tested on fixed starts while it trains; the finished pilot's
+pilot.json records how it was trained, every test, and its lessons (the stages it trained
+on, in order). experiments.py compares finished pilots.
 """
 
 import argparse
